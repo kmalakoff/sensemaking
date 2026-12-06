@@ -19,8 +19,7 @@ describe('documented shape sweep', () => {
     for (const key of ['find_ms', 'words_ms', 'semantic_find_ms', 'cold_embed_ms']) assert.equal(ROWS.find((row) => row.key === key)?.comparison_class, 'native-diagnostic');
   });
 
-  it('uses current presets and retains valid small-fixture repetitions', function () {
-    this.timeout(30_000);
+  it('uses current presets and retains valid small-fixture repetitions', () => {
     const out = join(scratchDir('sweep-smoke'), 'rows.jsonl');
     const result = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/sweep.ts'), 'notes', '--smoke', '--out', out], {
       cwd: packageRoot,

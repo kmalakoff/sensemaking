@@ -1,12 +1,13 @@
 // Fetch-once cache under .cache/ (gitignored). An entry something writes into after it is built stays in .cache/, one copy per checkout.
 // .cache/shared holds only entries named by their content, renamed into place and never written to afterwards; every worktree reads one copy.
 // An entry is built once per key, verified, and renamed into place by staged-cache, so an interrupted fetch leaves no entry that looks done.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { sync as spawnSync } from 'cross-spawn-cb';
 import { stagedCache, verifySha256 } from 'staged-cache';
 import { canonicalJson } from './canonical-json.ts';
 
@@ -61,8 +62,13 @@ export function cachedRelease(version: unknown): Promise<string> {
     {
       build(staging) {
         writeFileSync(join(staging, 'package.json'), '{"name":"bench","private":true}'); // stop npm walking up
-        const install = spawnSync('npm', ['install', `sensemaking@${version}`, '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', staging], { cwd: staging, encoding: 'utf8' });
-        if (install.status !== 0) throw new Error(`npm install sensemaking@${version} failed:\n${install.stderr}`);
+        // cross-spawn-cb, because npm is npm.cmd on Windows. It throws on a spawn error and on a nonzero exit.
+        try {
+          spawnSync('npm', ['install', `sensemaking@${version}`, '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', staging], { cwd: staging, encoding: 'utf8' });
+        } catch (err) {
+          const failed = err as Error & { status?: number | null; stderr?: string };
+          throw new Error(`npm install sensemaking@${version} failed: status ${failed.status ?? 'none'}, ${failed.message}\n${failed.stderr ?? ''}`, { cause: err });
+        }
       },
       verify: (dir) => releaseComplete(dir, version),
     },

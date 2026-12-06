@@ -93,7 +93,6 @@ describe('embedding parity against the Python reference', () => {
   before(async function () {
     // A cold machine downloads ~129 MB into the real store here (once); every later run of
     // this suite, on this machine, finds it cached and skips straight to the comparison.
-    this.timeout(180_000);
 
     const modelPath = snapshotDir(MODEL_ID, REVISION);
     if (!hasFilesAt(modelPath)) {

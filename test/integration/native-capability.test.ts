@@ -25,8 +25,7 @@ const DENSE_B = 'needle needle needle needle needle needle needle needle beta';
 const openDiagnosticStore = (cfg: Parameters<typeof openStoreFor>[0]) => openStoreFor(cfg, { build: true, requirements: new Set<BuildRequirement>(['core', 'lexical']) });
 
 describe('native capability diagnostic', () => {
-  it('runs cold, warm, content, and vector checks against every real store', async function () {
-    this.timeout(60_000);
+  it('runs cold, warm, content, and vector checks against every real store', async () => {
     const artifacts: Array<{ row_workload_ids: Record<string, string> }> = [];
     await forEachStore(async (store) => {
       const artifact = await runNativeCapability({
@@ -99,8 +98,7 @@ describe('native capability diagnostic', () => {
     assert.equal(new Set(artifacts.map((artifact) => JSON.stringify(artifact.row_workload_ids))).size, 1, 'store is not part of logical row identity');
   });
 
-  it('runs each named native workload axis with independent authored postconditions', async function () {
-    this.timeout(120_000);
+  it('runs each named native workload axis with independent authored postconditions', async () => {
     for (const caseId of ['large-content', 'dense-terms', 'broad-matches', 'top-one', 'narrow-vectors', 'structured-content'] as const) {
       const notes = caseId === 'structured-content' ? 5 : 4;
       const artifacts: NativeArtifact[] = [];
@@ -205,8 +203,7 @@ describe('native capability diagnostic', () => {
     }
   });
 
-  it('invalidates measurements when copied same-tree implementation evidence changes mid-run', async function () {
-    this.timeout(60_000);
+  it('invalidates measurements when copied same-tree implementation evidence changes mid-run', async () => {
     const sandbox = scratchDir('native-capability-drift');
     cpSync(join(packageRoot, 'package.json'), join(sandbox, 'package.json'));
     cpSync(join(packageRoot, 'src'), join(sandbox, 'src'), { recursive: true });

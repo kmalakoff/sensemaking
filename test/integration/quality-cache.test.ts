@@ -261,8 +261,7 @@ describe('quality cache work trees', () => {
     assert.notEqual(after.fingerprint, before.fingerprint);
   });
 
-  it('carries a real completed native cache through reuse for every store', async function () {
-    this.timeout(60_000);
+  it('carries a real completed native cache through reuse for every store', async () => {
     await forEachStore(async (store) => {
       const source = sourceTree();
       const workRoot = scratchDir(`quality-native-${store}`);
@@ -284,8 +283,7 @@ describe('quality cache work trees', () => {
     });
   });
 
-  it('runs the real quality entrypoint twice per store, compares the artifacts, and persists the report', async function () {
-    this.timeout(120_000);
+  it('runs the real quality entrypoint twice per store, compares the artifacts, and persists the report', async () => {
     const root = scratchDir('quality-step-sandbox');
     cpSync(join(packageRoot, 'benchmark'), join(root, 'benchmark'), { recursive: true });
     cpSync(join(packageRoot, 'dist'), join(root, 'dist'), { recursive: true });

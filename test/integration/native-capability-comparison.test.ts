@@ -85,8 +85,7 @@ function replaceEnvironment(artifact: ComparisonArtifact, environment: NativeArt
 describe('native capability comparison preflight', () => {
   let realArtifacts: NativeArtifact[];
 
-  before(async function () {
-    this.timeout(60_000);
+  before(async () => {
     realArtifacts = [];
     for (const store of STORE_NAMES) {
       realArtifacts.push(
@@ -145,8 +144,7 @@ describe('native capability comparison preflight', () => {
     assert.deepEqual(result.common_rows.vector_candidates.median_ms_by_store, { sqlite: 2, duckdb: 12, turso: 22 });
   });
 
-  it('reconstructs the narrow-vector case from its named workload identity', async function () {
-    this.timeout(60_000);
+  it('reconstructs the narrow-vector case from its named workload identity', async () => {
     const artifacts: NativeArtifact[] = [];
     for (const store of STORE_NAMES) {
       artifacts.push(
@@ -171,8 +169,7 @@ describe('native capability comparison preflight', () => {
     assert.equal(artifacts[0].workload.inputs.requested.native_schema_dims, STORE_DIMS);
   });
 
-  it('rejects a same-count but incorrect structured-content fact', async function () {
-    this.timeout(60_000);
+  it('rejects a same-count but incorrect structured-content fact', async () => {
     const artifacts: NativeArtifact[] = [];
     for (const store of STORE_NAMES) {
       artifacts.push(

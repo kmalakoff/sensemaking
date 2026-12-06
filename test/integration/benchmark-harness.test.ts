@@ -552,8 +552,7 @@ describe('native watcher readiness observer', () => {
     );
   });
 
-  it('proves DuckDB lexical readiness with its native index and result paths', async function () {
-    this.timeout(30_000);
+  it('proves DuckDB lexical readiness with its native index and result paths', async () => {
     const tree = scratchDir('observer-duckdb-lexical');
     const configPath = join(tree, 'sense.config.json');
     writeFileSync(configPath, JSON.stringify({ version: 5, store: 'duckdb', presets: { default: { include: ['**/*.md'] } }, queries: {} }));
@@ -638,8 +637,7 @@ describe('native watcher readiness observer', () => {
     if (closeFailed) throw closeError;
   });
 
-  it('uses each real built watcher as a wake-up and verifies authored native state', async function () {
-    this.timeout(30_000);
+  it('uses each real built watcher as a wake-up and verifies authored native state', async () => {
     await forEachStore(async (store) => {
       const tree = scratchDir(`watcher-observer-${store}`);
       const configPath = join(tree, 'sense.config.json');
@@ -1769,8 +1767,7 @@ describe('timeline-skips.json: a typo cannot silently skip nothing', () => {
 });
 
 describe('catalog / run.mjs key agreement', () => {
-  it('a run.mjs row on the 20-note synthetic corpus has exactly the catalog wall/inproc/tokens keys', async function () {
-    this.timeout(120_000);
+  it('a run.mjs row on the 20-note synthetic corpus has exactly the catalog wall/inproc/tokens keys', async () => {
     const corpus = await syntheticPath({ notes: 20, noteTokens: 500, headingsPerNote: 8, linksPerNote: 5, distinctFields: 30, fieldsPerNote: 8, seed: 1 });
     const outPath = join(scratchDir('benchmark-harness-run'), 'row.json');
     execFileSync(process.execPath, [join(packageRoot, 'benchmark', 'steps', 'measure-tree.ts'), packageRoot, corpus, '--out', outPath], { cwd: packageRoot, encoding: 'utf8' });

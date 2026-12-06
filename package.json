@@ -76,7 +76,7 @@
     "format": "tsds format",
     "prepublishOnly": "tsds validate",
     "test": "tsds test:node --no-timeouts",
-    "test:benchmark-framework": "tsds test:node --no-timeouts test/integration/benchmark-workload-identity.test.ts test/integration/benchmark-row-classes.test.ts test/integration/gate-dependencies.test.ts test/integration/gate-profile.test.ts test/integration/gate-scheduling.test.ts test/integration/quality-retrieval-identity.test.ts test/integration/quality-validity.test.ts test/integration/portable-quality.test.ts test/integration/portable-quality-stage.test.ts test/integration/retained-quality.test.ts test/integration/benchmark-worker-lifetime.test.ts test/integration/benchmark-harness.test.ts test/integration/quality-cache.test.ts test/integration/benchmark-cache.test.ts",
+    "test:benchmark-framework": "tsds test:node --no-timeouts test/integration/benchmark-workload-identity.test.ts test/integration/benchmark-row-classes.test.ts test/integration/gate-dependencies.test.ts test/integration/gate-profile.test.ts test/integration/gate-scheduling.test.ts test/integration/quality-retrieval-identity.test.ts test/integration/quality-validity.test.ts test/integration/portable-quality.test.ts test/integration/portable-quality-stage.test.ts test/integration/retained-quality.test.ts test/integration/benchmark-worker-lifetime.test.ts test/integration/benchmark-harness.test.ts test/integration/benchmark-probes.test.ts test/integration/quality-cache.test.ts test/integration/benchmark-cache.test.ts",
     "test:engines": "nvu engines tsds test:node --no-timeouts",
     "version": "tsds version"
   },
@@ -93,17 +93,18 @@
     "yaml": "^2.9.0"
   },
   "devDependencies": {
-    "@duckdb/node-api": "^1.5.6-r.1",
+    "@duckdb/node-api": "^2.0.1-r.1",
     "@tursodatabase/database": "^0.8.2",
     "@types/markdown-it-footnote": "^3.0.4",
     "@types/mocha": "*",
     "@types/node": "^22",
     "@types/semver": "^7.8.0",
     "cr": "^0.1.0",
+    "cross-spawn-cb": "^3.3.1",
     "fs-remove-compat": "^1.0.4",
     "node-version-use": "*",
     "portable-env": "^1.4.0",
-    "staged-cache": "^0.1.0",
+    "staged-cache": "^0.2.1",
     "ts-dev-stack": "*",
     "tsds-config": "*"
   },

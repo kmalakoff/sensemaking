@@ -35,8 +35,7 @@ describe('duckdb lexical cost diagnostic', () => {
     assert.equal(typeof builtFunctions, 'function');
   });
 
-  it('records bounded real-method samples with independently authored lexical expectations', async function () {
-    this.timeout(60_000);
+  it('records bounded real-method samples with independently authored lexical expectations', async () => {
     const artifact = await runDuckdbLexicalCost({ DuckDBInstance, createConnection, createLexicalIndex, prepareLexical: prepareFts, registerFunctions });
     assert.equal(artifact.valid, true, artifact.errors.join('\n'));
     assert.equal(artifact.status, 'success');

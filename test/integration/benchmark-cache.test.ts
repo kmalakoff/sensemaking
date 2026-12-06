@@ -310,8 +310,7 @@ describe('benchmark replicate copies', () => {
 });
 
 describe('benchmark measure step leaves a shared entry unchanged', () => {
-  it('hashes the same before and after one real measure run', function () {
-    this.timeout(120_000);
+  it('hashes the same before and after one real measure run', () => {
     const root = scratchDir('benchmark-shared-unchanged');
     const entry = join(root, '.cache', 'shared', syntheticSpecKey({ notes: 20 }));
     mkdirSync(entry, { recursive: true });

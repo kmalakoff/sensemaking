@@ -50,8 +50,7 @@ describe('cohere live', () => {
     gate(this, 'cohere', !!process.env.SENSE_TEST_COHERE_KEY, 'set SENSE_TEST_COHERE_KEY in .env.test; pull the key when the account is gone and this stops running');
   });
 
-  it('embeds documents and a query against the real API', async function () {
-    this.timeout(30_000);
+  it('embeds documents and a query against the real API', async () => {
     const provider = await cohereProvider('embed-v4.0', undefined, 'SENSE_TEST_COHERE_KEY');
     assert.ok(provider.dims > 0);
     const [doc] = await provider.embedDocuments(['A short note about apple varieties.']);
@@ -62,8 +61,7 @@ describe('cohere live', () => {
     assert.ok(cosine(doc, q) > 0.3, 'related doc/query should not be orthogonal');
   });
 
-  it('sends a full batch at the provider cap and gets them back in order', async function () {
-    this.timeout(60_000);
+  it('sends a full batch at the provider cap and gets them back in order', async () => {
     await assertFullBatch(await cohereProvider('embed-v4.0', undefined, 'SENSE_TEST_COHERE_KEY'));
   });
 });
@@ -123,8 +121,7 @@ function httpSuite(vendor: string, defaults?: { model: string; languages: string
       return openConfig({ presets: { default: { include: ['**/*.md'], signals: { vectors: 1 } } }, embed: { model: model as string, provider: 'openai', url, key: keyEnv, languages: declared }, queries: {}, baseDir, configPath: null });
     }
 
-    it('embeds a batch and a query against the real endpoint', async function () {
-      this.timeout(120_000);
+    it('embeds a batch and a query against the real endpoint', async () => {
       const provider = await openaiProvider(model as string, url, keyEnv);
       assert.ok(provider.dims > 0);
       const { target, far, query } = LANGUAGE_CASES.en;
@@ -136,16 +133,14 @@ function httpSuite(vendor: string, defaults?: { model: string; languages: string
       assert.ok(cosine(docs[0], q) > cosine(docs[1], q), 'the paraphrased note should sit closer to the query than the unrelated one');
     });
 
-    it('sends a full batch at the provider cap and gets them back in order', async function () {
-      this.timeout(120_000);
+    it('sends a full batch at the provider cap and gets them back in order', async () => {
       await assertFullBatch(await openaiProvider(model as string, url, keyEnv));
     });
 
     for (const language of languages) {
       const testCase = LANGUAGE_CASES[language];
       if (!testCase) continue; // a declared language this suite has no fixture for
-      it(`${language}: a tree the model declares embeds and answers by meaning`, async function () {
-        this.timeout(120_000);
+      it(`${language}: a tree the model declares embeds and answers by meaning`, async () => {
         const baseDir = tmpTree();
         writeNote(baseDir, 'target.md', { body: testCase.target });
         writeNote(baseDir, 'far.md', { body: testCase.far });
@@ -159,8 +154,7 @@ function httpSuite(vendor: string, defaults?: { model: string; languages: string
 
     // Model-independent: the fit check reads the declared list, so declaring only English over
     // a Chinese tree must stop the run whatever the endpoint's model can actually do.
-    it('a Chinese tree under embed.languages ["en"] fails with EMBED_MODEL_MISMATCH', async function () {
-      this.timeout(120_000);
+    it('a Chinese tree under embed.languages ["en"] fails with EMBED_MODEL_MISMATCH', async () => {
       const baseDir = tmpTree();
       writeNote(baseDir, 'zh.md', { body: CHINESE_SENTENCES.map((line, i) => `## S${i}\n\n${line}`).join('\n\n') });
       await assert.rejects(

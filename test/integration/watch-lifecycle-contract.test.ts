@@ -242,8 +242,7 @@ describe('public watcher freshness lifecycle', () => {
   });
 
   for (const store of STORE_NAMES)
-    it(`${store}: native freshness before public search and after reopen`, async function () {
-      this.timeout(30_000);
+    it(`${store}: native freshness before public search and after reopen`, async () => {
       const tree = scratchDir(`watch-lifecycle-${store}`);
       const configPath = join(tree, 'sense.config.json');
       writeFileSync(configPath, JSON.stringify({ version: 5, store, presets: { default: { include: ['**/*.md'] } }, queries: {} }));
@@ -284,8 +283,7 @@ describe('public watcher freshness lifecycle', () => {
       await verifyFreshPublicSearch(store, tree, 'freshneedle', { title: '', summary: '', text: 'freshneedle body.' });
     });
 
-  it('rejects cleanly when shutdown cannot reopen the state directory', async function () {
-    this.timeout(30_000);
+  it('rejects cleanly when shutdown cannot reopen the state directory', async () => {
     const base = scratchDir('watch-shutdown-error');
     const configDir = join(base, 'config');
     const tree = join(base, 'tree');
@@ -317,8 +315,7 @@ describe('public watcher freshness lifecycle', () => {
     }
   });
 
-  it('grants one atomic claim to two coordinated contenders', async function () {
-    this.timeout(30_000);
+  it('grants one atomic claim to two coordinated contenders', async () => {
     const tree = scratchDir('watch-coordinated-contenders');
     const configPath = join(tree, 'sense.config.json');
     writeFileSync(configPath, JSON.stringify({ version: 5, store: 'sqlite', presets: { default: { include: ['**/*.md'] } }, queries: { claim: { search: 'coordinated' } } }));

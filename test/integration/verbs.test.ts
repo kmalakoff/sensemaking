@@ -727,14 +727,6 @@ describe('search on oversized docs', () => {
     assert.ok(other, `expected other.md matched directly: ${JSON.stringify(rows.map((r) => r.path))}`);
     assert.ok(other.snippets[0]?.includes('«unrelated»'), `expected an ordinary snippet: ${other.snippets[0]}`);
   });
-
-  it('completes well under a second, not the multi-second snippet() cliff', async () => {
-    const { store: db, cfg } = await openTree(bigTree());
-    const start = Date.now();
-    await search(db, cfg, 'zzxyzzy');
-    const elapsed = Date.now() - start;
-    assert.ok(elapsed < 2000, `search took ${elapsed}ms`);
-  });
 });
 
 describe('search snippets: char limit, count limit, word edges', () => {

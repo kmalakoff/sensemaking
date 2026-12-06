@@ -11,8 +11,7 @@ import { packageRoot, scratchDir, writeNote } from '../lib/tree.ts';
 const TOOL = join(packageRoot, 'benchmark', 'tools', 'result-sets.ts');
 
 describe('ranked result-set diagnostic', () => {
-  it('captures exact ranked paths from every real store on one logical workload', function () {
-    this.timeout(120_000);
+  it('captures exact ranked paths from every real store on one logical workload', () => {
     const tree = scratchDir('result-sets-tree');
     writeNote(tree, 'a.md', { body: 'The apple note is first.' });
     writeNote(tree, 'b.md', { body: 'The stone note is second.' });

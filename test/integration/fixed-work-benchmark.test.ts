@@ -139,8 +139,7 @@ describe('fixed-work benchmark artifacts', () => {
     assert.equal(Buffer.byteLength(FIXED_HYDRATION_FILES['d.md']), 1024 * 1024);
   });
 
-  it('hydrates the identical fixed candidates through every real store', async function () {
-    this.timeout(60_000);
+  it('hydrates the identical fixed candidates through every real store', async () => {
     await forEachStore(async (storeName) => {
       const tree = scratchDir(`fixed-hydration-${storeName}`);
       for (const [path, text] of Object.entries(FIXED_HYDRATION_FILES)) writeFileSync(join(tree, path), text);

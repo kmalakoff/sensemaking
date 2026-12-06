@@ -806,8 +806,7 @@ async function runHeldReaderAcceptance(store: ParityStoreName): Promise<void> {
 }
 
 describe('bounded core publication', () => {
-  it('keeps the committed generation readable while a no-op builder is active', async function () {
-    this.timeout(60_000);
+  it('keeps the committed generation readable while a no-op builder is active', async () => {
     const rootDir = scratchDir('active-noop-root');
     const configDir = scratchDir('active-noop-config');
     const { configPath, cfg } = writeSqliteConfig(configDir, 'sense.config.json', rootDir);
@@ -839,8 +838,7 @@ describe('bounded core publication', () => {
     await finishChildren([builder], bodyFailed, bodyError, 'active no-op publication proof');
   });
 
-  it('publishes one watcher generation while a semantic query and no-op builder are gated', async function () {
-    this.timeout(90_000);
+  it('publishes one watcher generation while a semantic query and no-op builder are gated', async () => {
     const queryInput = 'mixedqueryanchor';
     const oldBody = `${queryInput} old authored snippet`;
     const newBody = `${queryInput} new generation authored snippet`;
@@ -1039,8 +1037,7 @@ describe('bounded core publication', () => {
     if (cleanupErrors.length > 0) throw cleanupErrors.length === 1 ? cleanupErrors[0] : new AggregateError(cleanupErrors, 'mixed-client acceptance cleanup failed');
   });
 
-  it('replans one of two same-signature builders and publishes the edit once', async function () {
-    this.timeout(60_000);
+  it('replans one of two same-signature builders and publishes the edit once', async () => {
     const rootDir = scratchDir('same-signature-root');
     const configDir = scratchDir('same-signature-config');
     const { configPath, cfg } = writeSqliteConfig(configDir, 'sense.config.json', rootDir);
@@ -1085,8 +1082,7 @@ describe('bounded core publication', () => {
     await finishChildren([first, second], bodyFailed, bodyError, 'same-signature publication proof');
   });
 
-  it('replans a stale different-config builder without stamping its old plan', async function () {
-    this.timeout(60_000);
+  it('replans a stale different-config builder without stamping its old plan', async () => {
     const configDir = scratchDir('different-config-cache');
     const rootA = scratchDir('different-config-a');
     const rootB = scratchDir('different-config-b');
@@ -1143,8 +1139,7 @@ describe('bounded core publication', () => {
     await finishChildren([first, second], bodyFailed, bodyError, 'different-config publication proof');
   });
 
-  it('replans when local model identity changes after planning', async function () {
-    this.timeout(60_000);
+  it('replans when local model identity changes after planning', async () => {
     const rootDir = scratchDir('model-identity-root');
     const configDir = scratchDir('model-identity-config');
     const model = writeModel();
@@ -1205,28 +1200,23 @@ describe('bounded core publication', () => {
 });
 
 describe('held writer and independent reader', () => {
-  it('publishes one authored config after both processes read the same legacy input', async function () {
-    this.timeout(90_000);
+  it('publishes one authored config after both processes read the same legacy input', async () => {
     await runSameInputMigration();
   });
 
-  it('keeps lexical candidates and indexed snippet bytes in one committed generation', async function () {
-    this.timeout(60_000);
+  it('keeps lexical candidates and indexed snippet bytes in one committed generation', async () => {
     await runSearchSnapshotOverlap();
   });
 
-  it('records concurrent reader and writer access while the first reader is held', async function () {
-    this.timeout(60_000);
+  it('records concurrent reader and writer access while the first reader is held', async () => {
     await forEachStore(runHeldReaderAcceptance);
   });
 
-  it('never exposes partial state or a raw native lock failure', async function () {
-    this.timeout(90_000);
+  it('never exposes partial state or a raw native lock failure', async () => {
     await forEachStore(runOverlap);
   });
 
-  it('keeps the production heartbeat live through a held first reconcile and expires it after a crash', async function () {
-    this.timeout(60_000);
+  it('keeps the production heartbeat live through a held first reconcile and expires it after a crash', async () => {
     const baseDir = scratchDir('watch-held-reconcile');
     const configPath = join(baseDir, 'sense.config.json');
     writeFileSync(configPath, JSON.stringify({ version: SUPPORTED_CONFIG_VERSION, store: 'sqlite', presets: { default: { include: ['**/*.md'] } }, queries: {} }));
