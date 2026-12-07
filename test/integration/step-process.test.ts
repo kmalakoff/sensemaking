@@ -274,7 +274,10 @@ describe('owned jobs (step-process)', () => {
     const nested = fixture(dir);
     const outer = `import(${JSON.stringify(LAUNCHER)}).then(({ spawnOwned }) => {
       const job = spawnOwned(${JSON.stringify(nested)}); job.stdout.resume(); job.stderr.resume();
-      require('node:fs').writeFileSync(${JSON.stringify(join(dir, 'outer.json'))}, JSON.stringify({ outerCommand: process.pid, outerLeader: process.ppid, innerLeader: job.leader.pid }));
+      const fs = require('node:fs');
+      const outerPath = ${JSON.stringify(join(dir, 'outer.json'))};
+      fs.writeFileSync(outerPath + '.tmp', JSON.stringify({ outerCommand: process.pid, outerLeader: process.ppid, innerLeader: job.leader.pid }));
+      fs.renameSync(outerPath + '.tmp', outerPath);
     });`;
     const owner = raw([process.execPath, LAUNCHER, '--', process.execPath, '--input-type=commonjs', '-e', outer]);
     const outerPids = await readPids(dir, 'outer.json');

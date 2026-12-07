@@ -167,10 +167,17 @@ describe('runWatch', () => {
     try {
       const controller = new AbortController();
       const { done, ready } = startWatch(cfg, { signal: controller.signal, heartbeatIntervalMs: 5 });
-      await ready;
-      await sleep(10);
-      controller.abort();
-      await done;
+      try {
+        await ready;
+        const first = await waitUntil(() => readClaim(cfg));
+        await waitUntil(() => {
+          const current = readClaim(cfg);
+          return current && current.heartbeatMs > first.heartbeatMs ? current : null;
+        });
+      } finally {
+        controller.abort();
+        await done;
+      }
       assert.equal(readClaim(cfg), null);
     } finally {
       process.off('unhandledRejection', onUnhandledRejection);

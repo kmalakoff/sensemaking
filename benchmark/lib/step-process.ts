@@ -309,7 +309,8 @@ export function spawnOwned(argv: readonly string[], options: OwnedJobOptions = {
 // The leader's group, read while the leader is alive, so the group id is still its own. `ps -A -o`
 // with these fields is POSIX; `-g` is not used (it means different things on macOS and Linux).
 function groupMembers(excluded: ReadonlySet<number>): GroupMember[] {
-  const listed = spawnSync('ps', ['-A', '-o', 'pid=,pgid=,ppid=,stat=,command='], { encoding: 'utf8' });
+  // Call /bin/ps by absolute path: libuv's PATH search spawns a short-lived proc per PATH entry on macOS, which ps can list in the group under load.
+  const listed = spawnSync('/bin/ps', ['-A', '-o', 'pid=,pgid=,ppid=,stat=,command='], { encoding: 'utf8' });
   if (listed.error || listed.status !== 0) throw new Error(`ps failed: ${listed.error?.message ?? (listed.stderr?.trim() || `exit ${listed.status}`)}`);
   const skip = new Set(excluded);
   if (listed.pid) skip.add(listed.pid);
