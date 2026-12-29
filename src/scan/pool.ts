@@ -12,7 +12,9 @@ import type { FileStat } from './list.ts';
 import { reviveError } from './worker-error.ts';
 
 // Tinypool is ESM-only; our floor (>=22.20) has native require(esm), so the tier-2 house deferral reaches it.
-const _require = typeof require === 'undefined' ? createRequire(import.meta.url) : require;
+// `node -e`, `node -p` and stdin scripts define require and __filename as globals, so a typeof check alone
+// sends the ESM build down the CJS branch there; only the CJS build has module-scoped bindings that differ from the globals.
+const _require = typeof require !== 'undefined' && require !== global.require ? require : createRequire(import.meta.url);
 // Candidate queue depth gives uneven files more than one scheduling turn per worker.
 // The bounded parser comparison decides whether this value ships.
 const BATCHES_PER_WORKER = 4;

@@ -14,7 +14,9 @@ const MIN_CLASSIFIED = 10;
 
 // franc-min is a 148K static import; a top-level import would put it on every command's module
 // graph regardless of whether the semantic path ran, so it's deferred to a synchronous require.
-const _require = typeof require === 'undefined' ? Module.createRequire(import.meta.url) : require;
+// `node -e`, `node -p` and stdin scripts define require and __filename as globals, so a typeof check alone
+// sends the ESM build down the CJS branch there; only the CJS build has module-scoped bindings that differ from the globals.
+const _require = typeof require !== 'undefined' && require !== global.require ? require : Module.createRequire(import.meta.url);
 
 function classify(franc: typeof import('franc-min')['franc'], text: string): string | undefined {
   const code = franc(text.slice(0, SAMPLE_CHARS));

@@ -22,8 +22,11 @@ export interface NativeModule<T> {
 
 // install-module-linked is small, but a target native package can be large (@duckdb/node-api's
 // ~110MB), so it is required lazily inside the gated branch below, not for every store/index.ts load.
-const _require = typeof require === 'undefined' ? Module.createRequire(import.meta.url) : require;
-const _dirname = dirname(typeof __filename !== 'undefined' ? __filename : fileURLToPath(import.meta.url));
+// `node -e`, `node -p` and stdin scripts define require and __filename as globals, so a typeof check alone
+// sends the ESM build down the CJS branch there; only the CJS build has module-scoped bindings that differ from the globals.
+const isCJS = typeof require !== 'undefined' && require !== global.require;
+const _require = isCJS ? require : Module.createRequire(import.meta.url);
+const _dirname = dirname(typeof __filename !== 'undefined' && __filename !== global.__filename ? __filename : fileURLToPath(import.meta.url));
 
 type PackageMetadata = { name?: string; version?: string; peerDependencies?: Record<string, string> };
 
@@ -90,7 +93,7 @@ function resolveEntrySpecifier(importName: string, nodeModulesPath: string): str
   const pkg = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as { main?: string; exports?: string };
   const entry = typeof pkg.exports === 'string' ? pkg.exports : (pkg.main ?? 'index.js');
   const entryPath = join(pkgDir, entry);
-  return typeof require === 'undefined' ? pathToFileURL(entryPath).href : entryPath;
+  return isCJS ? entryPath : pathToFileURL(entryPath).href;
 }
 
 function resolvedVersion(importName: string): string | undefined {

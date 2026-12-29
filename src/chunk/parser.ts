@@ -5,7 +5,9 @@ import type taskListsPlugin from 'markdown-it-task-lists';
 
 // Tier-2, as embed/static.ts: the parser's packages cost ~19 ms to load and a warm tree never
 // parses, so every store-opening command paid for them until a file actually changed.
-const _require = typeof require === 'undefined' ? Module.createRequire(import.meta.url) : require;
+// `node -e`, `node -p` and stdin scripts define require and __filename as globals, so a typeof check alone
+// sends the ESM build down the CJS branch there; only the CJS build has module-scoped bindings that differ from the globals.
+const _require = typeof require !== 'undefined' && require !== global.require ? require : Module.createRequire(import.meta.url);
 
 // The CJS build resolves markdown-it's export= types, so the constructor is named locally.
 type Ctor = new (options?: { html?: boolean; linkify?: boolean }) => MarkdownIt;
