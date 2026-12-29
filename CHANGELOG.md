@@ -2,6 +2,14 @@
 
 All notable changes to sensemaking are documented here.
 
+## [0.28.5] - 2026-12-28
+
+### Fixed
+
+- With the DuckDB store, a bulk insert that failed on a conflicting row could leave its
+  rows buffered and later abort an unrelated transaction on the same connection with
+  "Current transaction is aborted". The failed rows are now discarded when the insert fails.
+
 ## [0.28.2] - 2026-11-18
 
 ### Fixed

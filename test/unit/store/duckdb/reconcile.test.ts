@@ -551,11 +551,7 @@ describe('reconcile (duckdb)', () => {
       assert.deepEqual(await (await conn.prepare('SELECT * FROM content ORDER BY "path"')).all(), seed);
       assert.equal(await getMeta(conn, 'fts_stale'), '0');
       const conflict = contentDoc('orphan.md', 'Orphan', '', 'Existing');
-      // Appender cleanup can surface the aborted transaction instead of the constraint error.
-      await assert.rejects(
-        () => withTransaction(conn, () => duckdbDialect.reconcileContent(conn, ['a.md'], [...docs, conflict], { ...delta, reparsed: [...delta.reparsed, 'orphan.md'], added: [...delta.added, 'orphan.md'] }, { presets: {}, queries: {} })),
-        /[Dd]uplicate|[Cc]onstraint|Failed to append: Current transaction is aborted/
-      );
+      await assert.rejects(() => withTransaction(conn, () => duckdbDialect.reconcileContent(conn, ['a.md'], [...docs, conflict], { ...delta, reparsed: [...delta.reparsed, 'orphan.md'], added: [...delta.added, 'orphan.md'] }, { presets: {}, queries: {} })), /[Dd]uplicate|[Cc]onstraint/);
       assert.deepEqual(await (await conn.prepare('SELECT * FROM content ORDER BY "path"')).all(), seed);
       assert.equal(await getMeta(conn, 'fts_stale'), '0');
       await withTransaction(conn, () => duckdbDialect.reconcileContent(conn, ['a.md'], docs, delta, { presets: {}, queries: {} }));

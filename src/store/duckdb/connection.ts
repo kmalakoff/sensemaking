@@ -114,6 +114,13 @@ export function createConnection(duckdb: DuckDBConnection): DuckdbConnection {
           appender.flushSync();
         } catch (err) {
           errors.push(err);
+          // A failed flush leaves its rows buffered; close and garbage collection would re-flush them
+          // into whichever transaction is current then, aborting a later, unrelated one.
+          try {
+            appender.clear();
+          } catch (clearErr) {
+            errors.push(clearErr);
+          }
         }
         try {
           appender.closeSync();
