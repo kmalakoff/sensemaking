@@ -209,7 +209,7 @@ describe('retained quality report integration', () => {
             executed.push(step.id);
             assert.equal(step.id, 'retained-quality', 'report/evaluator work must not call a fresh producer');
             const out = join(targetDir, `${step.id}.json`);
-            const child = spawnSync(process.execPath, [...step.argv.slice(1), '--out', out], { cwd: f.root, encoding: 'utf8', timeout: 20_000 });
+            const child = spawnSync(process.execPath, [...step.argv.slice(1), '--out', out], { cwd: f.root, encoding: 'utf8' });
             assert.equal(child.error, undefined, child.stderr);
             assert.equal(child.status, 0, child.stderr || child.stdout);
             return { status: 'ok' };

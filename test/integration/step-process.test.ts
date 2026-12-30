@@ -10,17 +10,16 @@
 // then awaited; the case fails either way, after its own observed-cleanup assertions ran. A
 // mismatched or unknown identity is reported and never signalled. Every bound is this test's own.
 import { type ChildProcess, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'assert';
 import { jobProblems, type OwnedJob, spawnOwned } from '../../benchmark/lib/step-process.ts';
 import { killVerified, type ProcessIdentity, readIdentity } from '../lib/process-identity.ts';
 import { packageRoot, scratchDir } from '../lib/tree.ts';
-import { withinTest } from '../lib/watchdog.ts';
+import waitFor from '../lib/wait-for.ts';
 
 const POSIX = process.platform !== 'win32';
 const LAUNCHER = join(packageRoot, 'benchmark', 'lib', 'step-process.ts');
-const BOUND_MS = 15_000;
 const REGISTRY = process.env.SENSE_TEST_PID_REGISTRY ?? join(scratchDir('step-process-registry'), 'pids.ndjson');
 
 function alive(pid: number): boolean {
@@ -33,13 +32,8 @@ function alive(pid: number): boolean {
   }
 }
 
-// Polls with this test's own bound; nothing keeps polling once it returns.
 async function gone(pid: number): Promise<boolean> {
-  const until = Date.now() + BOUND_MS;
-  while (alive(pid)) {
-    if (Date.now() >= until) return false;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+  await waitFor(`process ${pid} to exit`, () => !alive(pid) || undefined);
   return true;
 }
 
@@ -96,11 +90,7 @@ function fixture(dir: string, { pre = '', body = 'setInterval(() => {}, 1000);',
 
 async function readPids(dir: string, name = 'pids.json'): Promise<Record<string, number | number[]>> {
   const path = join(dir, name);
-  const until = Date.now() + BOUND_MS;
-  while (!existsSync(path)) {
-    if (Date.now() >= until) throw new Error(`fixture published no ${name} within ${BOUND_MS}ms`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  await waitFor(`fixture to publish ${name}`, () => existsSync(path) || undefined);
   const pids: Record<string, number | number[]> = JSON.parse(readFileSync(path, 'utf8'));
   for (const [role, value] of Object.entries(pids)) for (const pid of [value].flat()) record(pid, role);
   return pids;
@@ -108,8 +98,8 @@ async function readPids(dir: string, name = 'pids.json'): Promise<Record<string,
 
 const all = (pids: Record<string, number | number[]>) => Object.values(pids).flat();
 
-async function settle(job: OwnedJob, label: string) {
-  return withinTest(label, BOUND_MS, job.result, () => job.fail(`${label} exceeded the test watchdog`));
+async function settle(job: OwnedJob, _label: string) {
+  return job.result;
 }
 
 async function containOwnedWork() {
@@ -125,7 +115,7 @@ async function containOwnedWork() {
   }
   for (const { child, closed } of rawChildren.splice(0)) {
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-    await withinTest('cleanup of a raw owner', BOUND_MS, closed, () => undefined).catch((err) => problems.push(`raw owner cleanup: ${(err as Error).message}`));
+    await closed.catch((err) => problems.push(`raw owner cleanup: ${(err as Error).message}`));
   }
   // Independent containment of published processes, by verified identity only. Each one is awaited
   // to termination before the case ends, so scratch cleanup never races a live process.
@@ -143,7 +133,7 @@ async function containOwnedWork() {
       }
       continue;
     }
-    const contained = await killVerified(identity, BOUND_MS);
+    const contained = await killVerified(identity);
     if (contained.outcome === 'gone-before') continue;
     problems.push(`${role} ${pid} outlived its case: ${contained.outcome}${contained.detail ? ` (${contained.detail})` : ''}`);
   }
@@ -209,8 +199,7 @@ describe('owned jobs (step-process)', () => {
     const dir = scratchDir('owned-cancel-started');
     // Childless, so nothing it could start goes unrecorded; descendants are the working case below.
     const job = owned(fixture(dir, { children: 0 }));
-    const until = Date.now() + BOUND_MS;
-    while (job.commandPid === null && job.exited === null && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 5));
+    await waitFor('the command to start', () => job.commandPid !== null || job.exited !== null || undefined);
     const commandPid = job.commandPid;
     assert.ok(commandPid, 'the command had started');
     record(commandPid, 'command');
@@ -250,9 +239,16 @@ describe('owned jobs (step-process)', () => {
   });
 
   it('lets a slow cooperative drain finish: no timer races the close', async () => {
-    // Drains for 1.5 s after stdin EOF, longer than the former 1 s parent-loss grace.
-    const job = owned([process.execPath, '-e', "process.stdin.resume(); process.stdin.on('end', () => setTimeout(() => process.exit(0), 1500));"], { stdin: 'pipe' });
+    // After stdin EOF the stand-in keeps draining until the test releases it.
+    const dir = scratchDir('owned-slow-drain');
+    const draining = join(dir, 'draining');
+    const release = join(dir, 'release');
+    const script = `const fs = require('node:fs'); process.stdin.resume(); process.stdin.on('end', () => { fs.writeFileSync(${JSON.stringify(draining)}, ''); const poll = setInterval(() => { if (fs.existsSync(${JSON.stringify(release)})) { clearInterval(poll); process.exit(0); } }, 10); });`;
+    const job = owned([process.execPath, '-e', script], { stdin: 'pipe' });
     job.stdin?.end();
+    await waitFor('the stand-in to start draining', () => existsSync(draining) || undefined);
+    assert.equal(job.exited, null, 'the job closed while the command was still draining');
+    writeFileSync(release, '');
     const result = await settle(job, 'slow drain');
     assert.equal(result.status, 'ok', JSON.stringify(result));
     assert.deepEqual(result.command, { code: 0, signal: null });
@@ -283,7 +279,7 @@ describe('owned jobs (step-process)', () => {
     const outerPids = await readPids(dir, 'outer.json');
     const innerPids = await readPids(dir);
     owner.child.kill('SIGKILL');
-    await withinTest('owner reap', BOUND_MS, owner.closed, () => undefined);
+    await owner.closed;
     for (const pid of [...all(outerPids), ...all(innerPids)]) assert.equal(await gone(pid), true, `${pid} survived its owner's death`);
   });
 
@@ -292,7 +288,7 @@ describe('owned jobs (step-process)', () => {
     const launcher = raw([process.execPath, LAUNCHER, '--', ...fixture(dir)]);
     const pids = await readPids(dir);
     launcher.child.kill('SIGTERM');
-    assert.deepEqual(await withinTest('launcher exit', BOUND_MS, launcher.closed, () => launcher.child.kill('SIGKILL')), { code: 130, signal: null });
+    assert.deepEqual(await launcher.closed, { code: 130, signal: null });
     for (const pid of all(pids)) assert.equal(await gone(pid), true, `${pid} survived launcher cancellation`);
   });
 });

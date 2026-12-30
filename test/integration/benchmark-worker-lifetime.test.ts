@@ -5,10 +5,9 @@ import { type OwnedJob, spawnOwned } from '../../benchmark/lib/step-process.ts';
 import { killVerified, type ProcessIdentity, readIdentity } from '../lib/process-identity.ts';
 import { forEachStore, openTreeForStore } from '../lib/stores.ts';
 import { packageRoot, scratchDir, writeNote } from '../lib/tree.ts';
-import { withinTest } from '../lib/watchdog.ts';
+import waitFor from '../lib/wait-for.ts';
 
 const SUPERVISOR = join(packageRoot, 'test', 'lib', 'benchmark-worker-supervisor.mjs');
-const DEADLINE_MS = 10_000;
 const MAX_OUTPUT_BYTES = 64 * 1024;
 
 function workerPid(value: unknown): number {
@@ -26,12 +25,8 @@ function processExists(pid: number): boolean {
   }
 }
 
-async function waitForExit(pid: number, deadlineMs: number): Promise<boolean> {
-  const deadline = Date.now() + deadlineMs;
-  while (processExists(pid)) {
-    if (Date.now() >= deadline) return false;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+async function waitForExit(pid: number): Promise<boolean> {
+  await waitFor(`process ${pid} to exit`, () => !processExists(pid) || undefined);
   return true;
 }
 
@@ -90,24 +85,19 @@ async function proveParentLoss(mode: 'observer' | 'watcher', configPath: string)
   };
   let primaryError: unknown = null;
   try {
-    pids = await withinTest(
-      `${mode} supervisor readiness`,
-      DEADLINE_MS,
-      waitForReady(supervisor, (spawned) => {
-        pids = spawned;
-        remember(spawned);
-      }),
-      () => supervisor.fail(`${mode} supervisor readiness exceeded the test watchdog`)
-    );
+    pids = await waitForReady(supervisor, (spawned) => {
+      pids = spawned;
+      remember(spawned);
+    });
     remember(pids);
     if (supervisor.commandPid === null || supervisor.exited !== null) throw new Error(`${mode} supervisor is not running`);
     process.kill(supervisor.commandPid, 'SIGKILL');
-    const ended = await withinTest(`${mode} supervisor reap`, DEADLINE_MS, supervisor.result, () => supervisor.fail(`${mode} supervisor reap exceeded the test watchdog`));
+    const ended = await supervisor.result;
     // Windows PID-directed SIGKILL uses TerminateProcess(1), without a signal on the observing handle.
     const expected = process.platform === 'win32' ? { code: 1, signal: null } : { code: null, signal: 'SIGKILL' };
     assert.deepEqual(ended.command, expected, `${mode} supervisor did not die by SIGKILL: ${JSON.stringify(ended)}`);
-    assert.equal(await waitForExit(pids.worker, DEADLINE_MS), true, `${mode} worker ${pids.worker} survived its supervisor`);
-    assert.equal(await waitForExit(pids.leader, DEADLINE_MS), true, `${mode} worker leader ${pids.leader} survived its supervisor`);
+    assert.equal(await waitForExit(pids.worker), true, `${mode} worker ${pids.worker} survived its supervisor`);
+    assert.equal(await waitForExit(pids.leader), true, `${mode} worker leader ${pids.leader} survived its supervisor`);
   } catch (err) {
     primaryError = err;
   }
@@ -115,7 +105,7 @@ async function proveParentLoss(mode: 'observer' | 'watcher', configPath: string)
   const cleanupErrors: unknown[] = [];
   try {
     supervisor.fail('test cleanup');
-    await withinTest(`${mode} supervisor cleanup`, DEADLINE_MS, supervisor.result, () => undefined);
+    await supervisor.result;
   } catch (err) {
     cleanupErrors.push(err);
   }
@@ -127,7 +117,7 @@ async function proveParentLoss(mode: 'observer' | 'watcher', configPath: string)
       if (processExists(pid)) cleanupErrors.push(new Error(`${mode} process ${pid} is still running and its identity was unknown at publication; not signalled`));
       continue;
     }
-    const contained = await killVerified(identity, DEADLINE_MS);
+    const contained = await killVerified(identity);
     if (contained.outcome !== 'gone-before') cleanupErrors.push(new Error(`${mode} process ${pid} outlived the proof: ${contained.outcome}${contained.detail ? ` (${contained.detail})` : ''}`));
   }
   if (primaryError && cleanupErrors.length > 0) throw new AggregateError([primaryError, ...cleanupErrors], `${mode} parent-loss proof and cleanup failed`);

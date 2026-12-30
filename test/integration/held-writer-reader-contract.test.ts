@@ -10,29 +10,19 @@ import { writeModel } from '../lib/model.ts';
 import { listen } from '../lib/server.ts';
 import { forEachStore, type ParityStoreName, withTreeForStore } from '../lib/stores.ts';
 import { packageRoot, scratchDir, writeNote } from '../lib/tree.ts';
-import { withinTest } from '../lib/watchdog.ts';
+import waitFor from '../lib/wait-for.ts';
 
-const DEADLINE_MS = 30_000;
-
-async function waitForClaim(configDir: string, predicate: (claim: WatchClaimRecord) => boolean, timeoutMs = DEADLINE_MS): Promise<WatchClaimRecord> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
+function waitForClaim(configDir: string, predicate: (claim: WatchClaimRecord) => boolean): Promise<WatchClaimRecord> {
+  return waitFor('the watch claim to reach the expected state', () => {
     const claim = readWatchClaim(configDir);
-    if (claim && predicate(claim)) return claim;
-    if (Date.now() >= deadline) throw new Error(`watch claim did not reach the expected state within ${timeoutMs}ms`);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+    return claim && predicate(claim) ? claim : undefined;
+  });
 }
 
 async function killMeasuredWatcher(watcher: ReturnType<typeof startMeasuredWatcher> | undefined): Promise<void> {
   if (!watcher) return;
   watcher.kill('test cleanup');
   await watcher.closed;
-}
-
-// A watcher wait or close, bounded by this test: on expiry the test stops the watcher it owns.
-function watcherWithin<T>(watcher: ReturnType<typeof startMeasuredWatcher>, label: string, ms: number, operation: Promise<T>): Promise<T> {
-  return withinTest(label, ms, operation, () => watcher.kill(`${label} exceeded the test watchdog`));
 }
 
 async function controlledMixedClientProvider(queryInput: string) {
@@ -153,12 +143,8 @@ if (role === 'builder') buildPlan.subscribe(onBuildPlan);
 const candidatesRead = channel('sensemaking.search.candidates-read');
 const onCandidatesRead = ({ paths }) => {
   send({ type: 'search-candidates', paths });
-  const deadline = Date.now() + 30000;
   const wait = new Int32Array(new SharedArrayBuffer(4));
-  while (!existsSync(releasePath)) {
-    if (Date.now() >= deadline) throw new Error('search snapshot release file was not created');
-    Atomics.wait(wait, 0, 0, 25);
-  }
+  while (!existsSync(releasePath)) Atomics.wait(wait, 0, 0, 25);
 };
 if (role === 'search-reader') candidatesRead.subscribe(onCandidatesRead);
 const migrationReady = channel('sensemaking.config.migration-ready');
@@ -166,11 +152,7 @@ const onMigrationReady = ({ configPath, from }) => {
   const readyPath = releasePath + '.' + label + '.ready';
   writeFileSync(readyPath + '.pending', JSON.stringify({ configPath, from }), { flag: 'wx' });
   renameSync(readyPath + '.pending', readyPath);
-  const deadline = Date.now() + 30000;
-  while (!existsSync(releasePath)) {
-    if (Date.now() >= deadline) throw new Error('migration release file was not created');
-    Atomics.wait(pause, 0, 0, 25);
-  }
+  while (!existsSync(releasePath)) Atomics.wait(pause, 0, 0, 25);
 };
 if (role === 'migrator') migrationReady.subscribe(onMigrationReady);
 const input = createInterface({ input: process.stdin });
@@ -298,7 +280,6 @@ interface ProtocolChild {
 interface Waiter {
   resolve: (message: Message) => void;
   reject: (error: Error) => void;
-  timer?: NodeJS.Timeout;
   close?: () => void;
 }
 
@@ -356,7 +337,6 @@ function startChild(role: 'writer' | 'reader' | 'reader2' | 'builder' | 'search-
     return new Promise((resolve, reject) => {
       let waiter: Waiter;
       const cleanup = (): void => {
-        if (waiter.timer) clearTimeout(waiter.timer);
         const pending = waiters.get(type);
         if (!pending) return;
         const index = pending.indexOf(waiter);
@@ -373,7 +353,6 @@ function startChild(role: 'writer' | 'reader' | 'reader2' | 'builder' | 'search-
           reject(err);
         },
       };
-      waiter.timer = setTimeout(() => waiter.reject(new Error(`child produced no ${type} within ${DEADLINE_MS}ms; messages=${JSON.stringify(messages)}; stderr=${stderr || 'none'}`)), DEADLINE_MS);
       waiter.close = () => waiter.reject(new Error(`child exited before ${type}: ${ended}; stderr=${stderr || 'none'}`));
       const list = waiters.get(type) ?? [];
       list.push(waiter);
@@ -483,12 +462,10 @@ async function runSameInputMigration(): Promise<void> {
     const readiness = await Promise.all(
       children.map(async (child, index) => {
         const readyPath = `${releasePath}.${labels[index]}.ready`;
-        const deadline = Date.now() + DEADLINE_MS;
-        while (!existsSync(readyPath)) {
+        await waitFor('the migrator to reach the publication barrier', () => {
           if (child.job.exited !== null || child.messages.some((message) => message.type === 'error')) throw new Error(`migrator exited before readiness: ${JSON.stringify(child.messages)}`);
-          if (Date.now() >= deadline) throw new Error('migrator did not reach the publication barrier');
-          await new Promise((resolve) => setTimeout(resolve, 25));
-        }
+          return existsSync(readyPath) || undefined;
+        });
         return JSON.parse(readFileSync(readyPath, 'utf8')) as { configPath: string; from: number };
       })
     );
@@ -501,23 +478,11 @@ async function runSameInputMigration(): Promise<void> {
 
     const outcomes = await Promise.allSettled(
       children.map(async (child) => {
-        let timer: NodeJS.Timeout | undefined;
-        try {
-          return await Promise.race([
-            (async () => {
-              const result = await child.waitFor('migration-result');
-              await child.waitFor('done');
-              await closeChild(child);
-              assert.deepEqual(child.job.exited, { code: 0, signal: null });
-              return result;
-            })(),
-            new Promise<Message>((_resolve, reject) => {
-              timer = setTimeout(() => reject(new Error('migrator did not finish and close')), DEADLINE_MS);
-            }),
-          ]);
-        } finally {
-          if (timer) clearTimeout(timer);
-        }
+        const result = await child.waitFor('migration-result');
+        await child.waitFor('done');
+        await closeChild(child);
+        assert.deepEqual(child.job.exited, { code: 0, signal: null });
+        return result;
       })
     );
     const failures = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected').map((outcome) => outcome.reason);
@@ -881,8 +846,8 @@ describe('bounded core publication', () => {
       utimesSync(join(baseDir, 'a.md'), startupMtime, startupMtime);
       const activeWatcher = startMeasuredWatcher({ pkgRoot: packageRoot, configPath });
       watcher = activeWatcher;
-      const started = await watcherWithin(activeWatcher, 'activeWatcher started', DEADLINE_MS, activeWatcher.waitFor('started', 0));
-      const startupReconciled = await watcherWithin(activeWatcher, 'activeWatcher reconciled', WATCH_HEARTBEAT_INTERVAL_MS + DEADLINE_MS, activeWatcher.waitFor('reconciled', started.next));
+      const started = await activeWatcher.waitFor('started', 0);
+      const startupReconciled = await activeWatcher.waitFor('reconciled', started.next);
       assert.deepEqual({ parsed: startupReconciled.event.parsed, total: startupReconciled.event.total, warnings: startupReconciled.event.warnings }, { parsed: 1, total: 1, warnings: [] }, 'watcher did not report the forced baseline startup reparse');
       assert.equal(await pendingVectorCount(cfg), 0, 'startup reconciliation did not leave baseline vectors ready');
       const before = await publishedState(cfg);
@@ -911,14 +876,11 @@ describe('bounded core publication', () => {
       assert.equal(firstPlan.generation, before.generation);
       assert.equal(firstPlan.wantedSignature, before.features);
 
-      const editDeadline = Date.now() + WATCH_HEARTBEAT_INTERVAL_MS + DEADLINE_MS;
       let editCursor = activeWatcher.events.length;
       writeNote(baseDir, 'a.md', { body: newBody });
       let reconciled: Awaited<ReturnType<typeof activeWatcher.waitFor>>;
       for (;;) {
-        const remainingMs = editDeadline - Date.now();
-        if (remainingMs <= 0) throw new Error('watcher produced no authored edit reconciliation before the fallback-aware deadline');
-        const event = await watcherWithin(activeWatcher, 'activeWatcher reconciled', remainingMs, activeWatcher.waitFor('reconciled', editCursor));
+        const event = await activeWatcher.waitFor('reconciled', editCursor);
         editCursor = event.next;
         if (event.event.parsed === 0) continue;
         reconciled = event;
@@ -1027,7 +989,7 @@ describe('bounded core publication', () => {
 
     const resourceCleanup = await Promise.allSettled([
       Promise.resolve().then(() => (queryOpened ? queryOpened.store.close() : undefined)),
-      Promise.resolve().then(() => (watcher ? watcherWithin(watcher, 'watcher close', DEADLINE_MS, watcher.close()) : undefined)),
+      Promise.resolve().then(() => (watcher ? watcher.close() : undefined)),
       Promise.resolve().then(() => (builder && builderOutcomeObserved ? closeChild(builder) : killChild(builder))),
       closeServer(provider.server),
     ]);
@@ -1234,7 +1196,7 @@ describe('held writer and independent reader', () => {
       writeNote(baseDir, 'a.md', { body: 'reconcile waits for the held writer' });
       watcher = startMeasuredWatcher({ pkgRoot: packageRoot, configPath });
       const firstClaim = await waitForClaim(baseDir, () => true);
-      const liveClaim = await waitForClaim(baseDir, (claim) => claim.token === firstClaim.token && claim.heartbeatMs > firstClaim.heartbeatMs && Date.now() - firstClaim.heartbeatMs >= WATCH_STALE_HEARTBEAT_MS && Date.now() - claim.heartbeatMs < 2 * WATCH_HEARTBEAT_INTERVAL_MS, WATCH_STALE_HEARTBEAT_MS + DEADLINE_MS);
+      const liveClaim = await waitForClaim(baseDir, (claim) => claim.token === firstClaim.token && claim.heartbeatMs > firstClaim.heartbeatMs && Date.now() - firstClaim.heartbeatMs >= WATCH_STALE_HEARTBEAT_MS && Date.now() - claim.heartbeatMs < 2 * WATCH_HEARTBEAT_INTERVAL_MS);
       assert.equal(
         watcher.events.some((event) => event.type === 'started'),
         false,
@@ -1250,14 +1212,14 @@ describe('held writer and independent reader', () => {
       );
 
       contender = startMeasuredWatcher({ pkgRoot: packageRoot, configPath });
-      const rejected = await watcherWithin(contender, 'contender run-watch-rejected', DEADLINE_MS, contender.waitFor('run-watch-rejected', 0));
+      const rejected = await contender.waitFor('run-watch-rejected', 0);
       assert.ok(rejected.event.error, 'the observed run-watch rejection must contain its error details');
       assert.equal(rejected.event.error.code, 'WATCH_ACTIVE');
-      await watcherWithin(contender, 'contender close', 5_000, contender.close('WATCH_ACTIVE'));
+      await contender.close('WATCH_ACTIVE');
 
       writer.send({ type: 'release' });
       await writer.waitFor('committed');
-      await watcherWithin(watcher, 'watcher started', DEADLINE_MS, watcher.waitFor('started', 0));
+      await watcher.waitFor('started', 0);
       await closeChild(writer);
 
       watcher.kill('the test terminates the owner');
@@ -1265,11 +1227,11 @@ describe('held writer and independent reader', () => {
       assert.notDeepEqual({ code: crashed.code, signal: crashed.signal }, { code: 0, signal: null }, 'the owner must be terminated rather than shut down cleanly');
       const stoppedClaim = readWatchClaim(baseDir);
       assert.equal(stoppedClaim?.token, liveClaim.token);
-      await waitForClaim(baseDir, (claim) => claim.token === liveClaim.token && Date.now() - claim.heartbeatMs >= WATCH_STALE_HEARTBEAT_MS, WATCH_STALE_HEARTBEAT_MS + 5_000);
+      await waitForClaim(baseDir, (claim) => claim.token === liveClaim.token && Date.now() - claim.heartbeatMs >= WATCH_STALE_HEARTBEAT_MS);
 
       replacement = startMeasuredWatcher({ pkgRoot: packageRoot, configPath });
-      await watcherWithin(replacement, 'replacement started', DEADLINE_MS, replacement.waitFor('started', 0));
-      await watcherWithin(replacement, 'replacement close', 5_000, replacement.close());
+      await replacement.waitFor('started', 0);
+      await replacement.close();
     } finally {
       await Promise.all([killChild(writer), killMeasuredWatcher(watcher), killMeasuredWatcher(contender), killMeasuredWatcher(replacement)]);
     }

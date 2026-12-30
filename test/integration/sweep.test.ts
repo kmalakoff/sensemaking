@@ -24,7 +24,6 @@ describe('documented shape sweep', () => {
     const result = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/sweep.ts'), 'notes', '--smoke', '--out', out], {
       cwd: packageRoot,
       encoding: 'utf8',
-      timeout: 30_000,
       maxBuffer: 4 * 1024 * 1024,
     });
     assert.equal(result.error, undefined, result.error?.message ?? 'sweep process failed');
@@ -45,7 +44,7 @@ describe('documented shape sweep', () => {
   });
 
   it('rejects an unknown dimension before measuring', () => {
-    const result = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/sweep.ts'), 'not-a-dimension', '--smoke'], { cwd: packageRoot, encoding: 'utf8', timeout: 10_000 });
+    const result = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/sweep.ts'), 'not-a-dimension', '--smoke'], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(result.status, 2);
     assert.match(result.stderr, /unknown dimension/);
   });

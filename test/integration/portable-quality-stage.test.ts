@@ -352,7 +352,7 @@ describe('portable quality release track', () => {
     const dir = scratchDir('portable-quality-comparator-cli');
     for (const store of STORES) writeFileSync(join(dir, `portable-quality-${store}.json`), JSON.stringify(artifact(store)));
     const out = join(dir, 'portable-quality-comparison.json');
-    const result = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/portable-quality-compare.ts'), '--out', out], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
+    const result = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/portable-quality-compare.ts'), '--out', out], { cwd: packageRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(JSON.parse(readFileSync(out, 'utf8')).valid, true);
     assert.equal(existsSync(join(dir, 'portable-quality-comparison.json')), true);

@@ -7,9 +7,10 @@ import { SenseError } from '../../src/errors.ts';
 import { docCount, openStore } from '../../src/store/index.ts';
 import type { WatchEvent, WatchOptions } from '../../src/watch.ts';
 import { runWatch } from '../../src/watch.ts';
-import { readWatchClaim, WATCH_CLAIM_FILENAME, WATCH_HEARTBEAT_INTERVAL_MS, WatchClaimDatabase } from '../../src/watch-claim.ts';
+import { readWatchClaim, WATCH_CLAIM_FILENAME, WatchClaimDatabase } from '../../src/watch-claim.ts';
 import { runCli } from '../lib/cli.ts';
 import { tmpTree, writeNote } from '../lib/tree.ts';
+import waitFor from '../lib/wait-for.ts';
 
 const dirs: string[] = [];
 function tree(): string {
@@ -28,17 +29,6 @@ function readClaim(cfg: ResolvedConfig) {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-// Polls fn until it returns a truthy value, or throws past timeoutMs.
-async function waitUntil<T>(fn: () => T | Promise<T>, timeoutMs = 2000, stepMs = 5): Promise<NonNullable<T>> {
-  const start = Date.now();
-  for (;;) {
-    const value = await fn();
-    if (value) return value as NonNullable<T>;
-    if (Date.now() - start > timeoutMs) throw new Error('waitUntil: timed out');
-    await sleep(stepMs);
-  }
 }
 
 // Starts a watcher, collecting every event; `ready` resolves only once runWatch's setup
@@ -93,11 +83,11 @@ describe('runWatch', () => {
     const { done, ready } = startWatch(cfg, { signal: controller.signal, heartbeatIntervalMs: 15 });
     try {
       await ready;
-      const first = await waitUntil(() => readClaim(cfg));
+      const first = await waitFor('the first watch claim', () => readClaim(cfg) ?? undefined);
       const firstMs = first.heartbeatMs;
-      const second = await waitUntil(async () => {
+      const second = await waitFor('the claim heartbeat to advance', async () => {
         const value = readClaim(cfg);
-        return value && value.heartbeatMs > firstMs ? value : null;
+        return value && value.heartbeatMs > firstMs ? value : undefined;
       });
       assert.ok(second.heartbeatMs > firstMs, 'heartbeat timestamp should advance between reads');
       assert.equal(second.pid, process.pid);
@@ -114,14 +104,11 @@ describe('runWatch', () => {
     const { done, ready } = startWatch(cfg, { signal: controller.signal, heartbeatIntervalMs: 60_000 });
     try {
       await ready;
-      const first = await waitUntil(() => readClaim(cfg));
-      const renewed = await waitUntil(
-        () => {
-          const value = readClaim(cfg);
-          return value && value.token === first.token && value.heartbeatMs > first.heartbeatMs ? value : null;
-        },
-        2 * WATCH_HEARTBEAT_INTERVAL_MS + 2_000
-      );
+      const first = await waitFor('the first watch claim', () => readClaim(cfg) ?? undefined);
+      const renewed = await waitFor('the claim to be renewed', () => {
+        const value = readClaim(cfg);
+        return value && value.token === first.token && value.heartbeatMs > first.heartbeatMs ? value : undefined;
+      });
       assert.equal(renewed.token, first.token);
       const contender = new WatchClaimDatabase(cfg.configDir);
       try {
@@ -169,10 +156,10 @@ describe('runWatch', () => {
       const { done, ready } = startWatch(cfg, { signal: controller.signal, heartbeatIntervalMs: 5 });
       try {
         await ready;
-        const first = await waitUntil(() => readClaim(cfg));
-        await waitUntil(() => {
+        const first = await waitFor('the first watch claim', () => readClaim(cfg) ?? undefined);
+        await waitFor('a later heartbeat', () => {
           const current = readClaim(cfg);
-          return current && current.heartbeatMs > first.heartbeatMs ? current : null;
+          return current && current.heartbeatMs > first.heartbeatMs ? current : undefined;
         });
       } finally {
         controller.abort();
@@ -194,12 +181,12 @@ describe('runWatch', () => {
       await ready;
       const before = events.length;
       writeNote(baseDir, 'a.md', { frontmatter: { title: 'A' } });
-      const event = await waitUntil(() => {
+      const event = await waitFor('the authored reconcile', () => {
         const recent = events.slice(before);
         const error = recent.find((e) => e.type === 'reconcile-error');
         if (error?.type === 'reconcile-error') throw new Error(error.message);
         return recent.find((e) => e.type === 'reconciled' && e.parsed === 1 && e.total === 1);
-      }, WATCH_HEARTBEAT_INTERVAL_MS + 5_000);
+      });
       assert.deepEqual(event, { type: 'reconciled', parsed: 1, total: 1, warnings: [] });
     } finally {
       controller.abort();
@@ -263,7 +250,7 @@ describe('runWatch', () => {
     try {
       await ready;
       for (let i = 0; i < 300; i++) writeNote(baseDir, `n${i}.md`, { frontmatter: { [`k${i}`]: 1 }, body: 'x'.repeat(3500) });
-      await waitUntil(() => events.find((event) => event.type === 'reconciled' && event.parsed === 300 && event.total === 300));
+      await waitFor('the 300-note reconcile', () => events.find((event) => event.type === 'reconciled' && event.parsed === 300 && event.total === 300));
       await done;
     } finally {
       controller.abort();

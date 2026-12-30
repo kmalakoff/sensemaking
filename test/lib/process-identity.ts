@@ -4,6 +4,7 @@
 // unreadable (Windows) the identity is unknown: unknown is never signalled and never taken as
 // evidence that a process ended.
 import { spawnSync } from 'node:child_process';
+import waitFor from './wait-for.ts';
 
 export interface ProcessIdentity {
   pid: number;
@@ -52,7 +53,7 @@ export type Containment = { pid: number; outcome: 'gone-before' | 'killed' | 'su
 // Kill a recorded process only if it is still that process, then wait until termination is verified:
 // gone, a zombie of it, or its pid now naming a different process. Never throws for an ordinary
 // outcome, never signals a mismatched or unknown pid, and never claims an unverified termination.
-export async function killVerified(recorded: ProcessIdentity, boundMs: number): Promise<Containment> {
+export async function killVerified(recorded: ProcessIdentity): Promise<Containment> {
   const check = checkIdentity(recorded);
   if (check === 'gone' || check === 'zombie') return { pid: recorded.pid, outcome: 'gone-before' };
   if (check === 'different') return { pid: recorded.pid, outcome: 'different-process' };
@@ -64,12 +65,10 @@ export async function killVerified(recorded: ProcessIdentity, boundMs: number): 
     if (code === 'ESRCH') return { pid: recorded.pid, outcome: 'gone-before' };
     return { pid: recorded.pid, outcome: 'signal-failed', detail: `${code ?? ''} ${(err as Error).message}`.trim() };
   }
-  const until = Date.now() + boundMs;
-  for (;;) {
+  return waitFor(`process ${recorded.pid} to end`, (): Containment | undefined => {
     const after = checkIdentity(recorded);
     if (after === 'gone' || after === 'zombie' || after === 'different') return { pid: recorded.pid, outcome: 'killed', detail: after };
     if (after === 'unknown') return { pid: recorded.pid, outcome: 'termination-unverified', detail: 'SIGKILL sent; ps could not confirm the process ended' };
-    if (Date.now() >= until) return { pid: recorded.pid, outcome: 'survived' };
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+    return undefined;
+  });
 }

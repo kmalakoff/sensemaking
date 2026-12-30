@@ -17,7 +17,7 @@ describe('ranked result-set diagnostic', () => {
     writeNote(tree, 'b.md', { body: 'The stone note is second.' });
     writeNote(tree, 'c.md', { body: 'The quiet note is third.' });
     const out = join(scratchDir('result-sets-output'), 'result-sets.json');
-    const run = spawnSync(process.execPath, [TOOL, tree, '--queries', 'lexical,words', '--k', '2', '--out', out], { cwd: packageRoot, encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
+    const run = spawnSync(process.execPath, [TOOL, tree, '--queries', 'lexical,words', '--k', '2', '--out', out], { cwd: packageRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
     assert.equal(run.error, undefined, run.error?.message ?? 'result-set tool spawn failed');
     assert.equal(run.signal, null, run.stderr);
     assert.equal(run.status, 0, run.stderr || run.stdout);

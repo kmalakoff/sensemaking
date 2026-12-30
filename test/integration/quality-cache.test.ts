@@ -11,7 +11,6 @@ import { buildReport, persist } from '../../benchmark/report.ts';
 import { writeModel } from '../lib/model.ts';
 import { forEachStore, openTreeForStore, type ParityStoreName, STORE_NAMES } from '../lib/stores.ts';
 import { packageRoot, scratchDir } from '../lib/tree.ts';
-import { withinTest } from '../lib/watchdog.ts';
 
 // The quality step runs as an owned job, so the step and everything it starts are released together.
 // The 30 s bound is this test's own watchdog, not a limit the benchmark imposes.
@@ -28,7 +27,7 @@ async function runQualityStep(root: string, store: ParityStoreName, model: strin
     outputBytes += chunk.length;
     if (outputBytes <= 1024 * 1024) stderr += chunk;
   });
-  const result = await withinTest(`${store} quality step`, 30_000, job.result, () => job.fail(`${store} quality step exceeded the test watchdog`));
+  const result = await job.result;
   assert.equal(outputBytes <= 1024 * 1024, true, `${store} quality step exceeded its output bound`);
   assert.deepEqual(result.command, { code: 0, signal: null }, stderr);
   assert.deepEqual(jobProblems(result), [], stderr);
@@ -388,7 +387,7 @@ describe('quality cache work trees', () => {
 
     const comparisonId = 'portable-eval-nfcorpus-comparison';
     const comparisonOut = join(root, `${comparisonId}.json`);
-    const compared = spawnSync(process.execPath, [join(root, 'benchmark', 'tools', 'portable-quality-compare.ts'), ...portableArtifacts, '--out', comparisonOut], { cwd: root, encoding: 'utf8', timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
+    const compared = spawnSync(process.execPath, [join(root, 'benchmark', 'tools', 'portable-quality-compare.ts'), ...portableArtifacts, '--out', comparisonOut], { cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
     assert.equal(compared.error, undefined, compared.error?.message ?? 'portable quality comparator failed to start');
     assert.equal(compared.status, 0, compared.stderr);
     const comparison = JSON.parse(readFileSync(comparisonOut, 'utf8'));

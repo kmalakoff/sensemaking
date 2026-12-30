@@ -352,7 +352,7 @@ describe('native capability comparison preflight', () => {
       return path;
     });
     const tool = join(packageRoot, 'benchmark/tools/native-capability-compare.ts');
-    const valid = spawnSync(process.execPath, [tool, ...files], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
+    const valid = spawnSync(process.execPath, [tool, ...files], { cwd: packageRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
     assert.equal(valid.error, undefined, valid.error?.message ?? 'valid comparison CLI spawn failed');
     assert.equal(valid.signal, null);
     assert.equal(valid.status, 0, valid.stderr);
@@ -360,7 +360,7 @@ describe('native capability comparison preflight', () => {
 
     writeFileSync(files[0], '{ malformed');
     const output = join(root, 'ineligible.json');
-    const malformed = spawnSync(process.execPath, [tool, ...files, '--out', output], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
+    const malformed = spawnSync(process.execPath, [tool, ...files, '--out', output], { cwd: packageRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
     assert.equal(malformed.error, undefined, malformed.error?.message ?? 'malformed comparison CLI spawn failed');
     assert.equal(malformed.signal, null);
     assert.equal(malformed.status, 1, malformed.stderr);

@@ -198,28 +198,28 @@ describe('native update threshold evidence', () => {
 
   it('propagates command and comparator failures instead of producing a valid artifact', () => {
     const tool = join(packageRoot, 'benchmark/tools/native-update.ts');
-    const badArguments = spawnSync(process.execPath, [tool, '--store', 'sqlite', '--changed', '248'], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000 });
+    const badArguments = spawnSync(process.execPath, [tool, '--store', 'sqlite', '--changed', '248'], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(badArguments.status, 2);
     assert.match(`${badArguments.stdout}\n${badArguments.stderr}`, /usage:/);
 
     const dir = scratchDir('native-update-cli-error');
     const malformed = join(dir, 'malformed.json');
     writeFileSync(malformed, '{ malformed');
-    const comparison = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/native-update-compare.ts'), malformed, malformed, malformed], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000 });
+    const comparison = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/native-update-compare.ts'), malformed, malformed, malformed], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(comparison.status, 1);
     assert.match(`${comparison.stdout}\n${comparison.stderr}`, /Unexpected token|JSON/);
 
     const matrix = join(packageRoot, 'benchmark/tools/native-evidence-matrix.ts');
-    const help = spawnSync(process.execPath, [matrix, '--help'], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000 });
+    const help = spawnSync(process.execPath, [matrix, '--help'], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(help.status, 0);
     assert.match(help.stderr, /native-evidence-matrix/);
-    const invalidBaseline = spawnSync(process.execPath, [matrix, '--baseline-notes', '3'], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000 });
+    const invalidBaseline = spawnSync(process.execPath, [matrix, '--baseline-notes', '3'], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(invalidBaseline.status, 2);
     assert.match(`${invalidBaseline.stdout}\n${invalidBaseline.stderr}`, /baseline-notes/);
 
     const reused = scratchDir('native-matrix-reused');
     writeFileSync(join(reused, 'stale-success.json'), '{}');
-    const reusedRun = spawnSync(process.execPath, [matrix, '--out-dir', reused], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000 });
+    const reusedRun = spawnSync(process.execPath, [matrix, '--out-dir', reused], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(reusedRun.status, 2);
     assert.match(`${reusedRun.stdout}\n${reusedRun.stderr}`, /new empty directory/);
 
@@ -227,12 +227,12 @@ describe('native update threshold evidence', () => {
     const oversized = join(preflight, 'oversized.json');
     writeFileSync(oversized, '');
     truncateSync(oversized, 16 * 1024 * 1024 + 1);
-    const oversizedRun = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/native-update-compare.ts'), oversized, oversized, oversized], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000 });
+    const oversizedRun = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/native-update-compare.ts'), oversized, oversized, oversized], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(oversizedRun.status, 1);
     assert.match(`${oversizedRun.stdout}\n${oversizedRun.stderr}`, /exceeds 16777216/);
     const linked = join(preflight, 'linked.json');
     symlinkSync(oversized, linked);
-    const linkedRun = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/native-update-compare.ts'), linked, linked, linked], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000 });
+    const linkedRun = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/native-update-compare.ts'), linked, linked, linked], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(linkedRun.status, 1);
     assert.match(`${linkedRun.stdout}\n${linkedRun.stderr}`, /not a regular file/);
   });

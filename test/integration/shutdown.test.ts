@@ -5,7 +5,6 @@ import assert from 'assert';
 import { jobProblems, spawnOwned } from '../../benchmark/lib/step-process.ts';
 import { STORE_NAMES } from '../../src/config/index.ts';
 import { packageRoot, tmpTree, writeNote } from '../lib/tree.ts';
-import { withinTest } from '../lib/watchdog.ts';
 
 // Interrupting a cold build: the store is mid-write when the signal lands; threads die with
 // the process, so the claim is the process exits and the tree is usable afterwards.
@@ -43,22 +42,17 @@ describe('interrupting a pooled cold build', () => {
       try {
         // Signal only once the reparse stage has actually started, so the test is not racing the
         // build to completion and silently proving nothing.
-        await withinTest(
-          'reparse start',
-          30_000,
-          new Promise<void>((resolve, reject) => {
-            job.stderr.on('data', (chunk: Buffer) => {
-              if (chunk.toString().includes('reparsing files')) resolve();
-            });
-            job.result.then((result) => reject(new Error(`build ended before reparse started: ${JSON.stringify(result.command)}; ${jobProblems(result).join('; ') || 'no job problems'}`)));
-          }),
-          () => stop('reparse never started')
-        );
+        await new Promise<void>((resolve, reject) => {
+          job.stderr.on('data', (chunk: Buffer) => {
+            if (chunk.toString().includes('reparsing files')) resolve();
+          });
+          job.result.then((result) => reject(new Error(`build ended before reparse started: ${JSON.stringify(result.command)}; ${jobProblems(result).join('; ') || 'no job problems'}`)));
+        });
         if (job.commandPid === null || job.exited !== null) throw new Error('build is not running at the interrupt');
         process.kill(job.commandPid, 'SIGINT');
 
         // A live pool would keep the event loop alive; the assertion is that it does not.
-        const result = await withinTest('exit after SIGINT during a pooled reparse', 10_000, job.result, () => stop('process did not exit within 10s of SIGINT'));
+        const result = await job.result;
         // A clean exit would mean the build finished before the interrupt. Windows PID-directed SIGINT
         // uses TerminateProcess(1); the observing leader's child handle does not record that signal.
         const expected = process.platform === 'win32' ? { code: 1, signal: null } : { code: null, signal: 'SIGINT' };

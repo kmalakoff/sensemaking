@@ -239,7 +239,7 @@ describe('native capability diagnostic', () => {
   });
 
   it('prints the full artifact when no output path is supplied', () => {
-    const result = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/native-capability.ts'), '--store', 'sqlite'], { cwd: packageRoot, encoding: 'utf8', timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
+    const result = spawnSync(process.execPath, [join(packageRoot, 'benchmark/tools/native-capability.ts'), '--store', 'sqlite'], { cwd: packageRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
     assert.equal(result.error, undefined, result.error?.message ?? 'native CLI spawn failed');
     assert.equal(result.signal, null, `CLI was signaled: ${result.signal}`);
     assert.ok(result.status === 0 || result.status === 1, `unexpected CLI status ${result.status}: ${result.stderr}`);

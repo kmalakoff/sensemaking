@@ -261,7 +261,7 @@ describe('release gate independent failure collection', () => {
       recordResume: () => {},
       run: (step: (typeof steps)[number]) => {
         const out = join(dir, `${step.id}.json`);
-        const child = spawnSync(process.execPath, ['-e', `const fs = require('node:fs'); const out = ${JSON.stringify(out)}; ${step.code}`], { encoding: 'utf8', timeout: 10_000 });
+        const child = spawnSync(process.execPath, ['-e', `const fs = require('node:fs'); const out = ${JSON.stringify(out)}; ${step.code}`], { encoding: 'utf8' });
         assert.equal(child.status, 0, child.stderr);
         return { status: 'ok', ...stepOutputEvidence(out) };
       },
@@ -317,7 +317,7 @@ if (${step.failFirst} && count === 0) {
   if (${step.writesFailureArtifact}) fs.writeFileSync(${JSON.stringify(failureArtifact)}, JSON.stringify({ error: 'intentional command failure' }));
   process.exit(7);
 }`;
-          const child = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', timeout: 10_000 });
+          const child = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
           assert.equal(child.error, undefined, child.stderr);
           return { status: child.status === 0 ? 'ok' : 'failed' };
         },

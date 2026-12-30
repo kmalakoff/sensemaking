@@ -1,7 +1,7 @@
 import { quoteIdent } from '../shared.ts';
 import type { Connection, FieldStat } from '../types.ts';
 
-// Fork of sqlite/fieldStats.ts (house precedent: each store owns its engine-specific SQL):
+// Fork of sqlite/field-stats.ts (house precedent: each store owns its engine-specific SQL):
 // Turso is SQLite dialect (spike-verified: typeof(), GROUP_CONCAT, FILTER behave identically to node:sqlite), so the SQL text is identical -- only the Connection differs.
 export async function fieldStats(conn: Connection, columns: string[], scopeWhere: string): Promise<FieldStat[]> {
   const exprs = columns.map((name, i) => {

@@ -2,10 +2,11 @@ import assert from 'node:assert';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { loadConfig, open, runWatch, search } from 'sensemaking';
-import { WATCH_CLAIM_FILENAME, WATCH_HEARTBEAT_INTERVAL_MS } from '../../src/watch-claim.ts';
+import { WATCH_CLAIM_FILENAME } from '../../src/watch-claim.ts';
 import { runCli } from '../lib/cli.ts';
 import { forEachStore, type ParityStoreName } from '../lib/stores.ts';
 import { scratchDir, writeNote } from '../lib/tree.ts';
+import waitFor from '../lib/wait-for.ts';
 
 function fixture(root = '../tree'): { base: string; configDir: string; treeDir: string; configPath: string } {
   const base = scratchDir('external-config-root');
@@ -16,18 +17,6 @@ function fixture(root = '../tree'): { base: string; configDir: string; treeDir: 
   const configPath = join(configDir, 'sense.config.json');
   writeFileSync(configPath, JSON.stringify({ version: 5, root, presets: { default: { include: ['vault/**/*.md'] } }, queries: { vault: { sql: "SELECT path FROM frontmatter WHERE path LIKE 'vault/%' ORDER BY path" } } }));
   return { base, configDir, treeDir, configPath };
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitFor(fn: () => boolean, timeoutMs = 5_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!fn()) {
-    if (Date.now() >= deadline) throw new Error('timed out waiting for watcher reconciliation');
-    await sleep(10);
-  }
 }
 
 function writeConfig(configPath: string, store: ParityStoreName, include: string[], owner: string): void {
@@ -132,13 +121,15 @@ describe('external configuration root', () => {
     let finalOutcome: PromiseSettledResult<void> | null = null;
     try {
       const early = await Promise.race([
-        waitFor(() => {
+        waitFor('the reconcile of both notes', () => {
           const reconcileError = events.find((event) => event.type === 'reconcile-error');
           if (reconcileError) throw new Error(`watcher reported reconcile-error: ${reconcileError.message}`);
-          return events.some((event) => event.type === 'reconciled' && (event.parsed ?? 0) > 0 && event.total === 2);
-        }, WATCH_HEARTBEAT_INTERVAL_MS + 5_000).catch((err) => {
-          throw new Error(`watcher reconciliation observation failed; events=${JSON.stringify(events)}`, { cause: err });
-        }),
+          return events.some((event) => event.type === 'reconciled' && (event.parsed ?? 0) > 0 && event.total === 2) || undefined;
+        })
+          .then(() => undefined)
+          .catch((err) => {
+            throw new Error(`watcher reconciliation observation failed; events=${JSON.stringify(events)}`, { cause: err });
+          }),
         outcome.then((result) => ({ result })),
       ]);
       if (early) {
@@ -292,7 +283,7 @@ describe('external configuration root', () => {
     let bodyFailure: unknown;
     let cleanupResults: Awaited<typeof outcomes> | null = null;
     try {
-      await Promise.race([waitFor(() => firstEvents.some((event) => event.type === 'started') && secondEvents.some((event) => event.type === 'started')), firstEarlyExit, secondEarlyExit]);
+      await Promise.race([waitFor('both watchers to start', () => (firstEvents.some((event) => event.type === 'started') && secondEvents.some((event) => event.type === 'started')) || undefined), firstEarlyExit, secondEarlyExit]);
       assert.ok(existsSync(join(firstConfigDir, WATCH_CLAIM_FILENAME)));
       assert.ok(existsSync(join(secondConfigDir, WATCH_CLAIM_FILENAME)));
       assert.equal(existsSync(join(treeDir, WATCH_CLAIM_FILENAME)), false, 'the shared root must not own either watcher claim');
@@ -302,12 +293,12 @@ describe('external configuration root', () => {
       writeNote(treeDir, 'alpha/Two.md', { body: 'alpha two' });
       writeNote(treeDir, 'beta/Two.md', { body: 'beta two' });
       await Promise.race([
-        waitFor(() => {
+        waitFor('both watchers to reconcile', () => {
           const firstError = firstEvents.find((event) => event.type === 'reconcile-error');
           const secondError = secondEvents.find((event) => event.type === 'reconcile-error');
           if (firstError || secondError) throw new Error('watcher reported reconcile-error');
-          return firstEvents.slice(firstBefore).some((event) => event.type === 'reconciled' && event.parsed === 1 && event.total === 2) && secondEvents.slice(secondBefore).some((event) => event.type === 'reconciled' && event.parsed === 1 && event.total === 2);
-        }, WATCH_HEARTBEAT_INTERVAL_MS + 5_000).catch((err) => {
+          return (firstEvents.slice(firstBefore).some((event) => event.type === 'reconciled' && event.parsed === 1 && event.total === 2) && secondEvents.slice(secondBefore).some((event) => event.type === 'reconciled' && event.parsed === 1 && event.total === 2)) || undefined;
+        }).catch((err) => {
           throw new Error(`independent watcher reconciliation failed; firstEvents=${JSON.stringify(firstEvents)}; secondEvents=${JSON.stringify(secondEvents)}`, { cause: err });
         }),
         firstEarlyExit,

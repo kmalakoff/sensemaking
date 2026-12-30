@@ -21,7 +21,7 @@ import { packageRoot, scratchDir } from '../lib/tree.ts';
 type HydrationRow = { path: string; snippets?: string[]; lines?: string };
 
 function runTool(args: string[], out: string): { artifact: Record<string, unknown>; status: number | null } {
-  const result = spawnSync(process.execPath, [...args, '--out', out], { cwd: packageRoot, encoding: 'utf8', timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
+  const result = spawnSync(process.execPath, [...args, '--out', out], { cwd: packageRoot, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
   assert.equal(result.error, undefined, result.error?.message ?? 'tool spawn failed');
   assert.equal(result.signal, null, `tool was terminated by ${result.signal}`);
   assert.ok(result.status === 0 || result.status === 1, result.stderr || result.stdout);

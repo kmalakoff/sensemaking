@@ -9,7 +9,7 @@ import { buildStages } from '../../benchmark/lib/stages.ts';
 import { packageRoot, scratchDir } from '../lib/tree.ts';
 
 function git(root: string, ...argv: string[]) {
-  const result = spawnSync('git', argv, { cwd: root, encoding: 'utf8', timeout: 10_000 });
+  const result = spawnSync('git', argv, { cwd: root, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
 }
 
@@ -130,7 +130,7 @@ describe('release assessment profiles', () => {
         pathToFileURL(join(lib, 'corpus.ts')).href,
         ...inputs,
       ],
-      { encoding: 'utf8', timeout: 20_000 }
+      { encoding: 'utf8' }
     );
     assert.equal(result.status, 0, result.stderr);
     const resolved = JSON.parse(result.stdout) as { input: string; markdownFiles: number }[];
@@ -311,7 +311,7 @@ describe('release assessment profiles', () => {
     const root = realGateFixture('gate-dry-run');
     const sittingsDir = join(root, '.cache', 'sittings');
     assert.equal(existsSync(sittingsDir), false);
-    const result = spawnSync(process.execPath, [join(root, 'benchmark', 'gate.ts'), '--dry-run', '--profile', 'ordinary'], { cwd: root, encoding: 'utf8', timeout: 20_000 });
+    const result = spawnSync(process.execPath, [join(root, 'benchmark', 'gate.ts'), '--dry-run', '--profile', 'ordinary'], { cwd: root, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^profile: ordinary/m);
     assert.match(result.stdout, /^diff since \S+: \d+ path\(s\) changed$/m);
@@ -335,7 +335,7 @@ describe('release assessment profiles', () => {
   });
 
   it('documents profile behavior in CLI help', () => {
-    const result = spawnSync(process.execPath, ['benchmark/gate.ts', '--help'], { cwd: packageRoot, encoding: 'utf8', timeout: 20_000 });
+    const result = spawnSync(process.execPath, ['benchmark/gate.ts', '--help'], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /--profile ordinary\|deep/);
     assert.match(result.stdout, /ordinary uses portable NFCorpus/);

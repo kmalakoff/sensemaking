@@ -1022,7 +1022,7 @@ describe('CLI bootstrap', () => {
       const binPath = join(binDir, 'cli.js');
       writeFileSync(binPath, readFileSync(cliPath));
 
-      const result = spawnSync(process.execPath, [binPath, '--version'], { encoding: 'utf8', timeout: 10_000 });
+      const result = spawnSync(process.execPath, [binPath, '--version'], { encoding: 'utf8' });
       assert.equal(result.status, ERROR_CODE, result.stderr);
       assert.equal(result.signal, null);
       assert.equal(result.stdout, '');

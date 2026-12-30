@@ -3,7 +3,7 @@ import { getColumns } from '../shared.ts';
 import { withTransaction } from '../transaction.ts';
 import type { Capability, Connection, Statement, Store, VectorStore, VectorWriteRow } from '../types.ts';
 import { createNativeVectorScopeOwner, hasVectorRow, pendingRows } from '../vectors.ts';
-import { fieldStats } from './fieldStats.ts';
+import { fieldStats } from './field-stats.ts';
 import { queryLexical } from './lexical.ts';
 import { scanCandidates, scanSimilar, writeVectorBatch } from './vectors.ts';
 

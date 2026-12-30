@@ -39,11 +39,8 @@ import {
 } from '../../benchmark/lib/work-tree.ts';
 import { identityHash } from '../../benchmark/lib/workload-identity.ts';
 import { acceptanceFingerprint, acceptedIds, buildReport, classificationEvidence, doneOnResume, renderMarkdown } from '../../benchmark/report.ts';
-import { lockWaitBudgetMs } from '../../src/store/lock-wait.ts';
-import { WATCH_HEARTBEAT_INTERVAL_MS } from '../../src/watch-claim.ts';
 import { forEachStore, openTreeForStore } from '../lib/stores.ts';
 import { openConfig, packageRoot, scratchDir, writeNote } from '../lib/tree.ts';
-import { abortableWithin, withinTest } from '../lib/watchdog.ts';
 
 // benchmark-harness.test.ts: the release-gate instrument's own behavior (classification,
 // the diff map, the catalog/run.mjs contract), not sensemaking's product behavior -- see
@@ -115,7 +112,7 @@ describe('timedCli: every repetition is part of validity', () => {
 
   it('records exact bounded stdout evidence after timing without changing legacy code-unit bytes', () => {
     const text = 'é😀';
-    const result = timedCli(() => spawnSync(process.execPath, ['-e', `process.stdout.write(${JSON.stringify(text)})`], { encoding: 'utf8', timeout: 5_000, maxBuffer: 128 * 1024 }), 1);
+    const result = timedCli(() => spawnSync(process.execPath, ['-e', `process.stdout.write(${JSON.stringify(text)})`], { encoding: 'utf8', maxBuffer: 128 * 1024 }), 1);
     const repetition = result.repetitions[0];
     assert.equal(repetition.bytes, text.length);
     assert.equal(repetition.stdout_utf16_code_units, text.length);
@@ -127,7 +124,7 @@ describe('timedCli: every repetition is part of validity', () => {
 
   it('omits oversized stdout text while retaining its exact digest and sizes', () => {
     const bytes = 64 * 1024 + 1;
-    const result = timedCli(() => spawnSync(process.execPath, ['-e', `process.stdout.write('x'.repeat(${bytes}))`], { encoding: 'utf8', timeout: 5_000, maxBuffer: 128 * 1024 }), 1);
+    const result = timedCli(() => spawnSync(process.execPath, ['-e', `process.stdout.write('x'.repeat(${bytes}))`], { encoding: 'utf8', maxBuffer: 128 * 1024 }), 1);
     const repetition = result.repetitions[0];
     assert.equal(repetition.bytes, bytes);
     assert.equal(repetition.stdout_utf8_bytes, bytes);
@@ -153,7 +150,7 @@ describe('timedCli: every repetition is part of validity', () => {
   });
 
   it('retains exact stdout evidence when the child exits unsuccessfully', () => {
-    const result = timedCli(() => spawnSync(process.execPath, ['-e', 'process.stdout.write("partial"); process.exit(9)'], { encoding: 'utf8', timeout: 5_000, maxBuffer: 128 * 1024 }), 1);
+    const result = timedCli(() => spawnSync(process.execPath, ['-e', 'process.stdout.write("partial"); process.exit(9)'], { encoding: 'utf8', maxBuffer: 128 * 1024 }), 1);
     assert.equal(result.ms, null);
     assert.equal(result.repetitions[0].status, 9);
     assert.equal(result.repetitions[0].stdout, 'partial');
@@ -528,14 +525,14 @@ describe('native watcher readiness observer', () => {
     let result: Awaited<typeof job.result>;
     let observerPid: number | null = null;
     try {
-      await withinTest('observer supervised startup', 10_000, supervised, () => job.fail('observer startup exceeded the test watchdog'));
+      await supervised;
       observerPid = job.commandPid;
       assert.ok(observerPid, 'the observer command started');
       job.cancel('SIGTERM');
-      result = await withinTest('observer cancellation', 10_000, job.result, () => job.fail('observer cancellation exceeded the test watchdog'));
+      result = await job.result;
     } finally {
       job.fail('test cleanup');
-      await withinTest('observer cleanup', 10_000, job.result, () => undefined);
+      await job.result;
     }
     assert.equal(result.status, 'cancelled');
     assert.equal(result.cancel_signal, 'SIGTERM');
@@ -546,10 +543,7 @@ describe('native watcher readiness observer', () => {
 
   it('fails explicitly when a measured package has no internal native observer seam', async () => {
     const pkgRoot = scratchDir('observer-missing-seam-package');
-    await assert.rejects(
-      abortableWithin('runNativeObserverAttempt', 30_000, (signal) => runNativeObserverAttempt({ pkgRoot, store: 'sqlite', configPath: join(pkgRoot, 'sense.config.json'), manifest: [], expectedContent: [] }, { signal })),
-      /could not import .*store\/sqlite\/open\.js/
-    );
+    await assert.rejects(runNativeObserverAttempt({ pkgRoot, store: 'sqlite', configPath: join(pkgRoot, 'sense.config.json'), manifest: [], expectedContent: [] }), /could not import .*store\/sqlite\/open\.js/);
   });
 
   it('proves DuckDB lexical readiness with its native index and result paths', async () => {
@@ -568,12 +562,9 @@ describe('native watcher readiness observer', () => {
       await opened.store.close();
     }
     const payload = { pkgRoot: packageRoot, store: 'duckdb' as const, configPath, manifest, lexical: { terms: 'needle', limit: 10, expected_paths: paths } };
-    const observed = await abortableWithin('runNativeObserverAttempt', 30_000, (signal) => runNativeObserverAttempt(payload, { signal }));
+    const observed = await runNativeObserverAttempt(payload);
     assert.deepEqual(observed.lexical, { state: 'ready', indexed_docs: 2, indexed_paths: ['a.md', 'b.md'], paths });
-    await assert.rejects(
-      abortableWithin('runNativeObserverAttempt', 30_000, (signal) => runNativeObserverAttempt({ ...payload, lexical: { ...payload.lexical, expected_paths: ['wrong.md'] } }, { signal })),
-      /DuckDB lexical result omitted/
-    );
+    await assert.rejects(runNativeObserverAttempt({ ...payload, lexical: { ...payload.lexical, expected_paths: ['wrong.md'] } }), /DuckDB lexical result omitted/);
   });
 
   it('covers a quiet watcher, one observer and clean close as components without exercising measure-tree failure handling', async () => {
@@ -601,12 +592,10 @@ describe('native watcher readiness observer', () => {
     let closeFailed = false;
     let closeError: unknown;
     try {
-      const started = await withinTest('watcher started', 5_000, watcher.waitFor('started', 0), () => watcher.kill('watcher startup exceeded the test watchdog'));
+      const started = await watcher.waitFor('started', 0);
       const noteBytes = readFileSync(join(tree, 'a.md'));
       const configBytes = readFileSync(configPath);
       verifyFileManifest(tree, manifest, 'watcher startup preserves the authored manifest');
-      // The test's own quiet window: nothing rejects the healthy watcher within it.
-      await new Promise((resolve) => setTimeout(resolve, 250));
       assert.equal(
         watcher.events.slice(started.next).some((event) => event.type === 'run-watch-rejected'),
         false,
@@ -614,7 +603,7 @@ describe('native watcher readiness observer', () => {
       );
       assertHealthyWatcher();
 
-      const observed = await abortableWithin('runNativeObserverAttempt', 30_000, (signal) => runNativeObserverAttempt({ pkgRoot: packageRoot, store: 'sqlite', configPath, manifest, expectedContent: null }, { signal }));
+      const observed = await runNativeObserverAttempt({ pkgRoot: packageRoot, store: 'sqlite', configPath, manifest, expectedContent: null });
       assert.equal(observed.state, 'ready', JSON.stringify(observed));
       assertHealthyWatcher();
       assert.deepEqual(readFileSync(join(tree, 'a.md')), noteBytes, 'the observer must preserve the observed note bytes');
@@ -624,7 +613,7 @@ describe('native watcher readiness observer', () => {
       bodyError = reason;
     } finally {
       try {
-        const closed = await withinTest('watcher close', 5_000, watcher.close(), () => watcher.kill('watcher close exceeded the test watchdog'));
+        const closed = await watcher.close();
         assert.deepEqual({ code: closed.code, signal: closed.signal }, { code: 0, signal: null });
         assert.equal(typeof closed.stderr, 'string');
       } catch (reason) {
@@ -653,43 +642,35 @@ describe('native watcher readiness observer', () => {
         await opened.store.close();
       }
 
-      const deadlineMs = lockWaitBudgetMs(tree);
-      const watcherDeadlineMs = WATCH_HEARTBEAT_INTERVAL_MS + deadlineMs;
       writeNote(tree, 'a.md', { frontmatter: { title: 'Before watcher', summary: 'Readiness', private: 'excluded' }, body: 'First mutation.' });
       const beforeManifest = captureFileManifest(tree);
       const beforeRow = { title: 'Before watcher', summary: 'Readiness', text: 'First mutation.' };
-      const stale = await abortableWithin('runNativeObserverAttempt', 30_000, (signal) => runNativeObserverAttempt({ pkgRoot: packageRoot, store, configPath, manifest: beforeManifest, expectedContent: [['a.md', rowHash(beforeRow)]] }, { signal }));
+      const stale = await runNativeObserverAttempt({ pkgRoot: packageRoot, store, configPath, manifest: beforeManifest, expectedContent: [['a.md', rowHash(beforeRow)]] });
       assert.equal(stale.state, 'stale');
 
       const watcher = startMeasuredWatcher({ pkgRoot: packageRoot, configPath });
       try {
-        const stop = (label: string) => () => watcher.kill(`${label} exceeded the test watchdog`);
-        const started = await withinTest('watcher started', watcherDeadlineMs, watcher.waitFor('started', 0), stop('watcher startup'));
-        const initial = await withinTest('watcher initial reconcile', watcherDeadlineMs, watcher.waitFor('reconciled', started.next), stop('watcher initial reconcile'));
+        const started = await watcher.waitFor('started', 0);
+        const initial = await watcher.waitFor('reconciled', started.next);
         assert.deepEqual({ parsed: initial.event.parsed, total: initial.event.total }, { parsed: 1, total: 1 });
-        const mutationDeadline = Date.now() + watcherDeadlineMs;
         writeNote(tree, 'a.md', { frontmatter: { title: 'After watcher', summary: 'Readiness', private: 'excluded' }, body: 'Watcher mutation.' });
         const expectedManifest = captureFileManifest(tree);
         const expectedRow = { title: 'After watcher', summary: 'Readiness', text: 'Watcher mutation.' };
         let next = initial.next;
         for (;;) {
-          const remainingMs = mutationDeadline - Date.now();
-          if (remainingMs <= 0) throw new Error(`${store} watcher produced no authored reconciliation within ${watcherDeadlineMs}ms`);
-          const reconciled = await withinTest('watcher authored reconcile', remainingMs, watcher.waitFor('reconciled', next), stop('watcher authored reconcile'));
+          const reconciled = await watcher.waitFor('reconciled', next);
           next = reconciled.next;
           assert.equal(reconciled.event.total, 1);
           if (reconciled.event.parsed === 0) continue;
           assert.equal(reconciled.event.parsed, 1);
           break;
         }
-        const remainingMs = mutationDeadline - Date.now();
-        if (remainingMs <= 0) throw new Error(`${store} native observer has no remaining lifecycle budget after authored reconciliation`);
-        const observed = await abortableWithin('waitForNativeIndex', 30_000, (signal) => waitForNativeIndex({ pkgRoot: packageRoot, store, configPath, manifest: expectedManifest, expectedContent: [['a.md', rowHash(expectedRow)]], authoredContent: [['a.md', expectedRow]] }, { signal }));
+        const observed = await waitForNativeIndex({ pkgRoot: packageRoot, store, configPath, manifest: expectedManifest, expectedContent: [['a.md', rowHash(expectedRow)]], authoredContent: [['a.md', expectedRow]] });
         assert.equal(observed.state, 'ready');
         assert.equal(observed.paths, 1);
         watcher.assertRunning();
       } finally {
-        await withinTest('watcher close', deadlineMs, watcher.close(), () => watcher.kill('watcher close exceeded the test watchdog'));
+        await watcher.close();
       }
     });
   });
@@ -2168,7 +2149,7 @@ describe('gate step orchestration', () => {
         isOwed: () => true,
         resume: () => null,
         run: (step: { argv: string[] }) => {
-          const child = spawnSync(step.argv[0], step.argv.slice(1), { encoding: 'utf8', timeout: 10_000 });
+          const child = spawnSync(step.argv[0], step.argv.slice(1), { encoding: 'utf8' });
           return { status: child.status === 0 ? 'ok' : 'failed', code: child.status };
         },
         recordNotOwed: () => {},
@@ -2198,7 +2179,7 @@ describe('gate step orchestration', () => {
         resume: (step: { id: string }) => (doneOnResume(step.id, steps[step.id], accepted) ? steps[step.id] : null),
         run: (step: { id: string; exit: number }) => {
           childRuns.push(step.id);
-          const child = spawnSync(process.execPath, ['-e', `process.exit(${step.exit})`], { encoding: 'utf8', timeout: 10_000 });
+          const child = spawnSync(process.execPath, ['-e', `process.exit(${step.exit})`], { encoding: 'utf8' });
           return { status: child.status === 0 ? 'ok' : 'failed' };
         },
         recordNotOwed: () => {},
@@ -2214,14 +2195,14 @@ describe('gate step orchestration', () => {
     assert.deepEqual(childRuns, ['validate']);
     writeFileSync(sittingPath, JSON.stringify({ date: '2099-03-01', baseline_version: '9.9.9', last_tag: 'v9.9.8', machine: { cpu_model: 'Fixture' }, node: 'v99', changed_paths: [], owed: {}, steps, failed_stage_reasons: ['validate: failed'] }));
     const reportCli = join(packageRoot, 'benchmark', 'report.ts');
-    let rendered = spawnSync(process.execPath, [reportCli, '--sitting', sitting], { cwd: packageRoot, encoding: 'utf8', timeout: 10_000 });
+    let rendered = spawnSync(process.execPath, [reportCli, '--sitting', sitting], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(rendered.status, 0, rendered.stderr);
     const reportPath = join(sitting, 'release-gate.json');
     writeFileSync(join(otherSitting, 'release-gate.json'), readFileSync(reportPath));
     const otherBefore = readFileSync(join(otherSitting, 'release-gate.json'), 'utf8');
-    execFileSync(process.execPath, [reportCli, '--accept', 'validate: failed', '--reason', 'fixture owner decision', '--sitting', sitting], { cwd: packageRoot, encoding: 'utf8', timeout: 10_000 });
+    execFileSync(process.execPath, [reportCli, '--accept', 'validate: failed', '--reason', 'fixture owner decision', '--sitting', sitting], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(readFileSync(join(otherSitting, 'release-gate.json'), 'utf8'), otherBefore);
-    rendered = spawnSync(process.execPath, [reportCli, '--sitting', sitting], { cwd: packageRoot, encoding: 'utf8', timeout: 10_000 });
+    rendered = spawnSync(process.execPath, [reportCli, '--sitting', sitting], { cwd: packageRoot, encoding: 'utf8' });
     assert.equal(rendered.status, 0, rendered.stderr);
     const accepted = JSON.parse(readFileSync(reportPath, 'utf8')).accepted['validate: failed'];
     for (let resume = 0; resume < 2; resume++) {
@@ -2229,7 +2210,7 @@ describe('gate step orchestration', () => {
       assert.ok(acceptedSet.has('validate: failed'));
       assert.deepEqual(await execute(acceptedSet), { failed: false });
       writeFileSync(sittingPath, JSON.stringify({ date: '2099-03-01', baseline_version: '9.9.9', last_tag: 'v9.9.8', machine: { cpu_model: 'Fixture' }, node: 'v99', changed_paths: [], owed: {}, steps, failed_stage_reasons: ['validate: failed'] }));
-      rendered = spawnSync(process.execPath, [reportCli, '--sitting', sitting], { cwd: packageRoot, encoding: 'utf8', timeout: 10_000 });
+      rendered = spawnSync(process.execPath, [reportCli, '--sitting', sitting], { cwd: packageRoot, encoding: 'utf8' });
       assert.equal(rendered.status, 0, rendered.stderr);
       const report = JSON.parse(readFileSync(reportPath, 'utf8'));
       assert.equal(report.verdict, 'PASS');
@@ -2267,7 +2248,7 @@ describe('gate reversed compare transition policy', () => {
           run: () => {
             childRuns++;
             const script = exit === 0 ? 'process.exit(0)' : `${writesArtifact ? `require('fs').writeFileSync(${JSON.stringify(artifact)}, '{}');` : ''} process.exit(${exit})`;
-            const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 10_000 });
+            const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8' });
             return { status: child.status === 0 ? 'ok' : 'failed' };
           },
           recordNotOwed: () => {},

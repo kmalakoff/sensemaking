@@ -5,7 +5,7 @@ import { withTransaction } from '../transaction.ts';
 import type { Capability, Connection, Statement, Store } from '../types.ts';
 import { hasVectorRow, pendingRows } from '../vectors.ts';
 import { storeRowToJs } from './connection.ts';
-import { fieldStats } from './fieldStats.ts';
+import { fieldStats } from './field-stats.ts';
 import { createLexicalIndex } from './lexical.ts';
 import { scanCandidates, scanSimilar, writeVectorBatch } from './vectors.ts';
 

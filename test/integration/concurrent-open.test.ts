@@ -57,33 +57,18 @@ describe('concurrent commands on one tree', () => {
     return { job, result };
   }
 
-  async function settlePreparedSearches(runs: PreparedSearchRun[], deadlineMs: number, store: string, lockBudgetMs: number, launchFailure?: { error: unknown }) {
-    const all = Promise.allSettled(runs.map((run) => run.result));
-    let timer: NodeJS.Timeout | undefined;
-    let primaryError: unknown = launchFailure?.error;
+  async function settlePreparedSearches(runs: PreparedSearchRun[], store: string, launchFailure?: { error: unknown }) {
+    const primaryError: unknown = launchFailure?.error;
     let settled: PromiseSettledResult<Awaited<PreparedSearchRun['result']>>[] | undefined;
-    if (!launchFailure) {
-      try {
-        settled = await Promise.race([
-          all,
-          new Promise<never>((_resolve, reject) => {
-            timer = setTimeout(() => reject(new Error(`${store}: prepared no-build launch burst exceeded ${deadlineMs}ms; configured native lock budget=${lockBudgetMs}ms`)), deadlineMs);
-          }),
-        ]);
-      } catch (err) {
-        primaryError = err;
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-    }
+    if (!launchFailure) settled = await Promise.allSettled(runs.map((run) => run.result));
 
     const cleanup = await Promise.allSettled(
       runs.map(async ({ job, result }) => {
-        if (job.exited === null) job.fail('test watchdog stopped the client');
+        if (job.exited === null) job.fail('test cleanup stopped the client');
         await result;
       })
     );
-    settled ??= await all;
+    settled ??= await Promise.allSettled(runs.map((run) => run.result));
     const cleanupErrors = cleanup.flatMap((item) => (item.status === 'rejected' ? [item.reason] : []));
     if (primaryError && cleanupErrors.length > 0) throw new AggregateError([primaryError, ...cleanupErrors], `${store}: prepared no-build burst failed and process cleanup also failed`);
     if (primaryError) throw primaryError;
@@ -172,7 +157,7 @@ describe('concurrent commands on one tree', () => {
       } catch (error) {
         launchFailure = { error };
       }
-      const outcomes = await settlePreparedSearches(runs, lockBudgetMs * requests.length, store, lockBudgetMs, launchFailure);
+      const outcomes = await settlePreparedSearches(runs, store, launchFailure);
       assert.equal(outcomes.length, requests.length, `${store}: every burst client must settle`);
       for (let i = 0; i < requests.length; i++) {
         const outcome = outcomes[i];
