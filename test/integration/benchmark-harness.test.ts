@@ -41,6 +41,7 @@ import { identityHash } from '../../benchmark/lib/workload-identity.ts';
 import { acceptanceFingerprint, acceptedIds, buildReport, classificationEvidence, doneOnResume, renderMarkdown } from '../../benchmark/report.ts';
 import { forEachStore, openTreeForStore } from '../lib/stores.ts';
 import { openConfig, packageRoot, scratchDir, writeNote } from '../lib/tree.ts';
+import waitFor from '../lib/wait-for.ts';
 
 // benchmark-harness.test.ts: the release-gate instrument's own behavior (classification,
 // the diff map, the catalog/run.mjs contract), not sensemaking's product behavior -- see
@@ -538,7 +539,16 @@ describe('native watcher readiness observer', () => {
     assert.equal(result.cancel_signal, 'SIGTERM');
     assert.equal(result.cleanup, process.platform === 'win32' ? 'not-verified' : 'released');
     assert.deepEqual(jobProblems(result), []);
-    assert.throws(() => process.kill(observerPid as number, 0), { code: 'ESRCH' }, 'the cancelled observer process is gone');
+    // The release SIGKILLs the observer together with its parent leader, so init reaps it, not the leader: wait for that reap.
+    await waitFor('the cancelled observer process to be reaped', () => {
+      try {
+        process.kill(observerPid as number, 0);
+        return undefined;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ESRCH') return true;
+        throw err;
+      }
+    });
   });
 
   it('fails explicitly when a measured package has no internal native observer seam', async () => {
